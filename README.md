@@ -33,6 +33,12 @@ open *AC-tionFinder* from the app bar on the right.
   speed, car number). Click a row to follow that car. It hides itself while CSP makes a
   screenshot (photo mode). A car that teleports back to the pits keeps its place (shown as PIT)
   instead of jumping to the top.
+- **Relative** (separate window *AC-tionFinder Relative*): the cars around the followed car as
+  they drive on the track now (up to half a lap ahead above, up to half a lap behind below), with
+  the time and distance to each. Name colours: white on the same lap, blue for a car laps behind,
+  green for a car laps ahead; the followed car turns blue when a car shown behind it is a lap
+  ahead. Gear icon (mouse over the window) or right click: 1–5 cars ahead and behind, race
+  position, livery icon, full names or initials (max. 3 characters), time and/or distance.
 - **Jump test**: jumps in the replay with `ac.setReplayPosition` (buttons, slider) and keeps
   following the same car, or jumps back 10 s and follows another car. It shows whether the jump worked.
 - **Replay file**: finds the replay that plays (`ac.getReplayFilename()`, else `cfg/race.ini`),

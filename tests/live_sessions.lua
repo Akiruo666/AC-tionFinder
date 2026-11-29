@@ -37,6 +37,8 @@ ac = {
 local function noop() end
 ui = setmetatable({ getCursor = function() return vec2(0, 0) end, availableSpaceX = function() return 600 end,
   availableSpaceY = function() return 300 end, textLineHeightWithSpacing = function() return 18 end,
+  textLineHeight = function() return 14 end, measureText = function(t) return vec2(#t * 7, 14) end,
+  MouseButton = { Left = 0, Right = 1 }, Icons = { Settings = 'SETTINGS' }, SelectableFlags = {},
   slider = function(l, v) return v, false end, childWindow = function(id, s, b, fn) fn() end,
   tabBar = function(id, fn) fn() end, tabItem = function(l, fn) fn() end, StyleColor = { Text = 0 } },
   { __index = function() return function() return false end end })
@@ -135,5 +137,31 @@ local ok = after.pos >= before and after.pit
 print(string.format('%-45s position %d -> %d, PIT %s: %s', 'race, car 6 teleported to the pits', before, after.pos,
   tostring(after.pit), ok and 'OK' or 'WRONG'))
 if not ok then failures = failures + 1 end
+-- Relative window: cars around car 5 on the track, with their lap difference.
+sim.focusedCar = 5
+for _ = 1, 3 do drive(speeds, 3) end
+local relativeCars = upvalue(script.windowRelative, 'relativeCars')
+local ahead, behind, me = relativeCars()
+script.windowRelative(0.1)                       -- must run without errors
+local relOk = me and me.index == 5
+local function expect(e)
+  local d = truth[e.row.index] - truth[5]
+  local ds = d - math.floor(d + 0.5)
+  return ds, math.floor(d - ds + 0.5)
+end
+local lapped, lapping = 0, 0
+for _, list in ipairs({ ahead, behind }) do
+  for k, e in ipairs(list) do
+    local ds, laps = expect(e)
+    -- (a car in the pits is shown where it stands, grey: its truth here is its old place)
+    if not e.row.pit and (math.abs(ds - e.ds) > 0.002 or laps ~= e.laps) then relOk = false end
+    if (list == ahead and e.ds < 0) or (list == behind and e.ds >= 0) then relOk = false end
+    if k > 1 and math.abs(e.ds) < math.abs(list[k - 1].ds) then relOk = false end
+    if e.laps < 0 then lapped = lapped + 1 elseif e.laps > 0 then lapping = lapping + 1 end
+  end
+end
+print(string.format('%-45s %d ahead, %d behind, %d laps down, %d laps up: %s', 'relative window around car 5',
+  #ahead, #behind, lapped, lapping, relOk and 'OK' or 'WRONG'))
+if not relOk then failures = failures + 1 end
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

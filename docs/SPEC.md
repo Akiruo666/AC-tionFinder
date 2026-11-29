@@ -495,3 +495,21 @@ interval column looked like the gap to the leader. Now the leader row is empty i
 (the blue row shows the leader), and as soon as an extra column is on, a line with column titles
 (`Interval`, `To leader`, `Distance`, `Lap`, `Last lap`, `Best lap`, `Speed`, `No.`) is drawn
 under the header.
+
+### 11.6 Relative window (version 0.8)
+
+A third window (`ID = relative`, `FUNCTION_MAIN = windowRelative`), mostly for live driving,
+like AC's own realtime app:
+- order on the track, not in the race: `ds = spline(other) − spline(followed)` wrapped to
+  −0.5…0.5 lap; ahead above (furthest at the top), behind below. A leader right behind on the
+  track is shown behind with a negative gap;
+- lap difference `round(Δprogress − ds)` (progress = the app's race progress, from the replay
+  file in replays);
+- time: the time the car behind needs to reach the car ahead (distance / speed, `estimateSeconds`);
+  distance on the track; signs + ahead, − behind; rows coloured yellow/orange/red when close;
+- name colours (user's choice): same lap white, a car laps behind blue, a car laps ahead green;
+  the followed car blue when a car shown behind it is a lap or more ahead of it;
+- settings with a gear icon (only while the mouse is over the window) or a right click: cars
+  ahead and behind 1–5 each (default 3), race position, livery icon, full names or initials of
+  at most 3 characters (`Names.uniqueInitials(drivers, 3)`), time and/or distance (at least one);
+- cars in the pits are grey with `(PIT)`; hidden for photo-mode screenshots like the tower.
