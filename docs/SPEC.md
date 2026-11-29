@@ -535,3 +535,19 @@ does not change the lap, so a car whose first sample lay more than 250 m before 
 lap 0 on the grid, a whole lap ahead. Now `unwrapProgress(…, startSample)` applies the grid rule
 at every sample up to the race start (`findStart`), and counts only real line crossings after it.
 Test: `tests/test_unwrap.lua` (pits → grid → start, teleport after the start).
+
+### 11.9 Gear icon fixed, gap mode in the relative window (version 0.11)
+
+- The gear icon in the title bar needs **both** `FUNCTION_SETTINGS = …` and `FLAGS = SETTINGS` in
+  the window section of manifest.ini (checked against CSP's own apps in
+  `ac-custom-shaders-patch/app-csp-defaults`; 0.9 only had the function). Now on the tower
+  (`windowTowerSettings`) and the relative window (`windowRelativeSettings`); a right click
+  opens the same settings.
+- The window ID for `ac.setWindowBackground` / `ac.setWindowOpen` is the `ID` of the manifest
+  section (CSP's apps call `ac.setWindowBackground('main', …)`), so `tower` and `relative`.
+- Background opacity for the tower too (`towerBgOpacity`).
+- Relative window: *Gap to the followed car* (default, like AC's realtime app) or *Gap to the
+  next car* (every car to its neighbour towards the followed car, like the tower). The user
+  saw Si Woodc*ck → Grimbor 1.08 in the tower and Grimbor +1.45 in the relative window: the
+  latter was the gap from the followed car (Gus Didier, +0.32 behind Si). The estimated times do
+  not add up exactly because each uses the speed of its own car behind.

@@ -109,6 +109,7 @@ for step = 1, 80 do
   script.windowTower(0.1)
   script.windowRelative(0.1)
   script.windowRelativeSettings(0.1)
+  script.windowTowerSettings(0.1)
 end
 -- print the classification (found through the upvalues of script.update)
 local function upvalue(fn, name)
