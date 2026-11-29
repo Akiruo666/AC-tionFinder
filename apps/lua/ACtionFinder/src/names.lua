@@ -57,16 +57,29 @@ function M.initials(name)
   return table.concat(out):upper()
 end
 
+-- First `n` UTF-8 characters of a string.
+local function firstChars(text, n)
+  local out, k = {}, 0
+  for c in text:gmatch(UTF8_CHAR) do
+    k = k + 1
+    if k > n then break end
+    out[k] = c
+  end
+  return table.concat(out)
+end
+
 -- Initials for a set of cars: `drivers` maps car index -> name. Cars with the same
 -- initials get a number, in car index order ("PS", "PS2"), so a car keeps its label
--- when the order on track changes. Returns car index -> label.
-function M.uniqueInitials(drivers)
+-- when the order on track changes. `maxChars` (optional) shortens the initials first
+-- ("PVDB" -> "PVD" with 3). Returns car index -> label.
+function M.uniqueInitials(drivers, maxChars)
   local indices = {}
   for index in pairs(drivers) do indices[#indices + 1] = index end
   table.sort(indices)
   local out, seen = {}, {}
   for _, index in ipairs(indices) do
     local base = M.initials(drivers[index]) or ('#' .. tostring(index + 1))
+    if maxChars then base = firstChars(base, maxChars) end
     local n = (seen[base] or 0) + 1
     seen[base] = n
     out[index] = n == 1 and base or (base .. n)

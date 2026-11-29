@@ -92,10 +92,19 @@ local settings = {
   towerBestLap = false,
   towerSpeed = false,
   towerNumber = false,
+  -- relative window (gear icon or right click)
+  relAhead = 3,          -- cars shown ahead of the followed car (1..5)
+  relBehind = 3,         -- cars shown behind it (1..5)
+  relPosition = false,   -- race position (P4)
+  relIcon = true,        -- livery icon
+  relInitials = false,   -- initials (at most 3 characters) instead of full names
+  relTime = true,
+  relDistance = true,
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
-  'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber' }
+  'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
+  'relInitials', 'relTime', 'relDistance' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -108,7 +117,7 @@ do
     for _, key in ipairs(STORED_KEYS) do
       pcall(function()
         local v = stored[key]
-        if type(v) == 'boolean' then settings[key] = v end
+        if type(v) == type(settings[key]) then settings[key] = v end
       end)
     end
   end
@@ -428,6 +437,7 @@ local function updateClassification()
         index = i,
         name = driverName(i),
         progress = progress,
+        spline = field(car, 'splinePosition') or 0,
         speedKmh = speedKmh,
         pit = inPit or hold ~= nil,
         refLapMs = (best > 0 and best) or (prev > 0 and prev) or nil,
@@ -804,10 +814,12 @@ local function refreshTowerMeta()
   local drivers = {}
   for i = 0, count - 1 do drivers[i] = driverName(i) end
   local initials = Names and Names.uniqueInitials(drivers) or {}
+  local short = Names and Names.uniqueInitials(drivers, 3) or {}
   for i = 0, count - 1 do
     local m = tower.meta[i] or {}
     m.name = drivers[i]
     m.initials = initials[i] or drivers[i]
+    m.short = short[i] or m.initials
     m.number = safeCall(ac.getDriverNumber, i)
     local key = tostring(safeCall(ac.getCarID, i)) .. '/' .. tostring(safeCall(ac.getCarSkinID, i))
     if m.skinKey ~= key then m.image, m.skinKey = liveryImage(i) end
@@ -1422,6 +1434,199 @@ function script.windowTower(dt)
   end
   if ui.beginPopup('##towerMenu') then
     towerMenu()
+    ui.endPopup()
+  end
+end
+
+-------------------------------------------------------------------------------- relative window
+
+-- The cars around the followed car as they drive on the track now, not in race order:
+-- everything up to half a lap ahead on the track above, up to half a lap behind below.
+-- A leader that is right behind on the track is shown behind, with a negative gap.
+
+local REL_ME_BG = rgbm(1, 1, 1, 0.14)
+-- name colours for the lap difference, on the dark window and on a light (close) row
+local LAP_DOWN = { dark = hex('#64b5f6'), light = hex('#1565c0') }   -- blue: laps behind
+local LAP_UP = { dark = hex('#81c784'), light = hex('#2e7d32') }     -- green: laps ahead
+
+-- Returns ahead (nearest first), behind (nearest first) and the followed row.
+local function relativeCars()
+  local rows = cls.rows
+  local focused = focusedCar()
+  local me = nil
+  for _, r in ipairs(rows) do if r.index == focused then me = r break end end
+  if not me then return nil end
+  local L = cls.lengthM
+  local ahead, behind = {}, {}
+  for _, r in ipairs(rows) do
+    if r ~= me then
+      local ds = r.spline - me.spline
+      ds = ds - math.floor(ds + 0.5)            -- wrapped to -0.5 .. 0.5 of a lap
+      local laps = math.floor(r.progress - me.progress - ds + 0.5)
+      local e = { row = r, ds = ds, laps = laps, metres = L > 0 and ds * L or nil }
+      -- time for the car behind to reach the spot of the car ahead
+      if ds >= 0 then
+        e.seconds = estimateSeconds(ds, me, L, r)
+        ahead[#ahead + 1] = e
+      else
+        e.seconds = estimateSeconds(-ds, r, L, me)
+        behind[#behind + 1] = e
+      end
+    end
+  end
+  table.sort(ahead, function(a, b) return a.ds < b.ds end)
+  table.sort(behind, function(a, b) return a.ds > b.ds end)
+  return ahead, behind, me
+end
+
+local function relativeMenu()
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  local function stepper(label, key)
+    ui.text(label)
+    ui.sameLine(110)
+    if ui.button('-##' .. key, vec2(22, 0)) then setSetting(key, math.max(1, settings[key] - 1)) end
+    ui.sameLine()
+    ui.text(tostring(settings[key]))
+    ui.sameLine()
+    if ui.button('+##' .. key, vec2(22, 0)) then setSetting(key, math.min(5, settings[key] + 1)) end
+  end
+  stepper('Cars ahead', 'relAhead')
+  stepper('Cars behind', 'relBehind')
+  ui.separator()
+  if ui.menuItem('Full names', not settings.relInitials, keep) then setSetting('relInitials', false) end
+  if ui.menuItem('Initials', settings.relInitials, keep) then setSetting('relInitials', true) end
+  ui.separator()
+  if ui.menuItem('Race position', settings.relPosition, keep) then setSetting('relPosition', not settings.relPosition) end
+  if ui.menuItem('Livery icon', settings.relIcon, keep) then setSetting('relIcon', not settings.relIcon) end
+  if ui.menuItem('Time', settings.relTime, keep) then
+    setSetting('relTime', not settings.relTime)
+    if not settings.relTime and not settings.relDistance then setSetting('relDistance', true) end
+  end
+  if ui.menuItem('Distance', settings.relDistance, keep) then
+    setSetting('relDistance', not settings.relDistance)
+    if not settings.relTime and not settings.relDistance then setSetting('relTime', true) end
+  end
+end
+
+local function fmtRelTime(seconds, sign)
+  if seconds == nil then return '-' end
+  if seconds < 10 then return string.format('%s%.2f', sign, seconds) end
+  return string.format('%s%.1f', sign, seconds)
+end
+
+function script.windowRelative(dt)
+  if field(sim, 'isMakingScreenshot') == true then return end   -- not on the photo
+  local ahead, behind, me = relativeCars()
+  local lineH = ui.textLineHeight()
+  local h = math.floor(lineH + 6)
+  local icon = h - 6
+  local width = ui.availableSpaceX()
+  local origin = ui.getCursor()
+
+  -- gear icon at the top right, only while the mouse is over the window; checked by its
+  -- rectangle, so a click on it does not also select the row below it
+  local hovered = ui.windowHovered()
+  local g = math.floor(lineH)
+  local gp1 = vec2(origin.x + width - g - 2, origin.y + 1)
+  local gp2 = vec2(gp1.x + g, gp1.y + g)
+  local onGear = hovered and ui.rectHovered(gp1, gp2)
+
+  if not me then
+    ui.textColored('No car followed.', DIM)
+  else
+    -- rows: furthest ahead at the top, the followed car in the middle
+    local list = {}
+    for k = math.min(settings.relAhead, #ahead), 1, -1 do list[#list + 1] = ahead[k] end
+    list[#list + 1] = { row = me, me = true }
+    for k = 1, math.min(settings.relBehind, #behind) do list[#list + 1] = behind[k] end
+
+    -- the followed car is blue when a car shown behind it is a lap or more ahead of it
+    local meLapped = false
+    for k = 1, math.min(settings.relBehind, #behind) do
+      if behind[k].laps > 0 then meLapped = true end
+    end
+
+    local timeW = settings.relTime and ui.measureText('-88.88').x + 10 or 0
+    local distW = settings.relDistance and ui.measureText('-8888 ft').x + 10 or 0
+    local posW = settings.relPosition and ui.measureText('P88').x + 6 or 0
+
+    for _, e in ipairs(list) do
+      local r = e.row
+      local p = ui.getCursor()
+      local level = (not e.me) and gapLevel(e.seconds, e.metres and math.abs(e.metres)) or nil
+      if e.me then
+        ui.drawRectFilled(p, vec2(p.x + width, p.y + h), REL_ME_BG)
+      elseif level then
+        ui.drawRectFilled(p, vec2(p.x + width, p.y + h), level.light)
+      end
+      local light = level ~= nil
+      local base = light and DARK_TEXT or WHITE
+      local nameColour = base
+      if e.me then
+        if meLapped then nameColour = LAP_DOWN.dark end
+      elseif e.laps < 0 then
+        nameColour = light and LAP_DOWN.light or LAP_DOWN.dark
+      elseif e.laps > 0 then
+        nameColour = light and LAP_UP.light or LAP_UP.dark
+      end
+      if r.pit and not e.me then base, nameColour = DIM, DIM end
+      local ty = p.y + (h - lineH) / 2
+      local x = p.x + 4
+
+      if settings.relPosition then
+        ui.setCursor(vec2(x, ty))
+        ui.textColored('P' .. r.pos, base)
+        x = x + posW
+      end
+      local meta = tower.meta[r.index] or {}
+      if settings.relIcon and meta.image then
+        pcall(ui.drawImage, meta.image, vec2(x, p.y + 3), vec2(x + icon, p.y + 3 + icon))
+        x = x + icon + 5
+      end
+      local label = settings.relInitials and (meta.short or meta.initials or r.name) or r.name
+      if r.pit and not e.me then label = label .. ' (PIT)' end
+      local right = p.x + width - timeW - distW
+      ui.pushClipRect(vec2(x, p.y), vec2(right, p.y + h))
+      ui.setCursor(vec2(x, ty))
+      ui.textColored(label, nameColour)
+      ui.popClipRect()
+
+      if not e.me then
+        local sign = e.ds >= 0 and '+' or '-'
+        if settings.relTime then
+          local t = fmtRelTime(e.seconds, sign)
+          ui.setCursor(vec2(p.x + width - distW - ui.measureText(t).x - 6, ty))
+          ui.textColored(t, base)
+        end
+        if settings.relDistance then
+          local d = e.metres and (sign .. fmtDist(math.abs(e.metres))) or '-'
+          ui.setCursor(vec2(p.x + width - ui.measureText(d).x - 6, ty))
+          ui.textColored(d, base)
+        end
+      end
+
+      ui.setCursor(p)
+      if ui.invisibleButton('##rel' .. r.index, vec2(width, h)) and not onGear then focusCar(r.index) end
+      if ui.itemHovered() and not onGear then
+        local lapText = (e.laps or 0) == 0 and 'same lap'
+          or string.format('%+d lap%s', e.laps, math.abs(e.laps) == 1 and '' or 's')
+        ui.setTooltip(r.name .. (e.me and '' or (' (' .. lapText .. ')'))
+          .. '\nClick: follow this car. Right click or gear: settings.')
+      end
+    end
+  end
+
+  if hovered then
+    ui.drawRectFilled(gp1, gp2, rgbm(0, 0, 0, 0.55))
+    pcall(ui.drawIcon, ui.Icons and ui.Icons.Settings or 'SETTINGS', gp1, gp2, onGear and WHITE or DIM)
+    if onGear then ui.setTooltip('Settings') end
+  end
+  local rightClick = ui.mouseClicked(ui.MouseButton and ui.MouseButton.Right or 1)
+  if (onGear and ui.mouseClicked(ui.MouseButton and ui.MouseButton.Left or 0)) or (hovered and rightClick) then
+    ui.openPopup('##relMenu')
+  end
+  if ui.beginPopup('##relMenu') then
+    relativeMenu()
     ui.endPopup()
   end
 end

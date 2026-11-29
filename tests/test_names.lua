@@ -34,5 +34,12 @@ for i, v in pairs(expect) do
   if not ok then failures = failures + 1 end
   print(string.format('unique car %d -> %-6s %s', i, tostring(labels[i]), ok and 'OK' or ('WRONG, expected ' .. v)))
 end
+local short = Names.uniqueInitials({ [0] = 'Pieter van den Broek', [1] = 'Paul van Dam', [2] = 'Grimbor' }, 3)
+local expectShort = { [0] = 'PVD', [1] = 'PVD2', [2] = 'GRI' }
+for i, v in pairs(expectShort) do
+  local ok = short[i] == v
+  if not ok then failures = failures + 1 end
+  print(string.format('max 3 chars, car %d -> %-6s %s', i, tostring(short[i]), ok and 'OK' or ('WRONG, expected ' .. v)))
+end
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)
