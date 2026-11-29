@@ -513,3 +513,14 @@ like AC's own realtime app:
   ahead and behind 1–5 each (default 3), race position, livery icon, full names or initials of
   at most 3 characters (`Names.uniqueInitials(drivers, 3)`), time and/or distance (at least one);
 - cars in the pits are grey with `(PIT)`; hidden for photo-mode screenshots like the tower.
+
+### 11.7 Relative window: colours, background, settings in the title bar (version 0.9)
+
+After the first test: the lap colours did not stand out enough, so they are vivid now
+(blue `#40c4ff`, green `#69f0ae` on the dark background) with a 4-pixel bar of the same colour
+at the left of the row. The settings open from a gear icon in the title bar next to the
+collapse arrow (manifest `FUNCTION_SETTINGS = windowRelativeSettings`, like CSP's own apps; the
+key is not in the SDK files, to be confirmed), and still with a right click. New setting:
+background opacity 0–100 % with `ac.setWindowBackground('relative', rgbm(…))`, or CSP's
+default; the window ID is to be confirmed in the game (the CSP check tab lists the window
+names CSP knows for this app).
