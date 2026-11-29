@@ -159,20 +159,26 @@ end
 
 -- Turns the track progress (0..1 along the AI line, -1 = unknown) of the samples of one
 -- car into progress over the whole race: laps + fraction, written into `out` (a double
--- array). Only a real crossing of the line changes the lap: from above 0.8 to below 0.2
--- (or back when reversing). A teleport (to the pits, a reset) jumps elsewhere on the lap
--- and does not count. A car that starts within `gridM` metres before the line is on the grid
--- (progress just below 0). Unknown samples get the last known value; `known` (uint8
--- array, may be nil) gets 1 for known samples.
-function M.unwrapProgress(raw, count, out, known, lengthM, gridM)
+-- array).
+--  * Before the race start (`startSample`, see findStart) nobody drives laps yet: a car
+--    within `gridM` metres before the line stands on the grid (progress just below 0),
+--    anywhere else it counts from 0. This is decided at every sample, because online a car
+--    first appears in the pits or the garage and is then teleported to the grid.
+--  * From the start on, only a real crossing of the line changes the lap: from above 0.8
+--    to below 0.2 (or back when reversing). A teleport (to the pits, a reset) jumps
+--    elsewhere on the lap and does not count.
+-- Without a start sample the grid rule is applied at the first known sample only.
+-- Unknown samples get the last known value; `known` (uint8 array, may be nil) gets 1 for
+-- known samples.
+function M.unwrapProgress(raw, count, out, known, lengthM, gridM, startSample)
   local laps, prev = 0, nil
   local gridFraction = (lengthM and lengthM > 0) and (gridM or 250) / lengthM or 0
   local last = 0 / 0
   for k = 0, count - 1 do
     local p = raw[k]
     if p >= 0 then
-      if prev == nil then
-        if p > 1 - gridFraction then laps = -1 end
+      if prev == nil or (startSample and k <= startSample) then
+        laps = (p > 1 - gridFraction) and -1 or 0
       else
         if prev > 0.8 and p < 0.2 then laps = laps + 1
         elseif prev < 0.2 and p > 0.8 then laps = laps - 1 end
