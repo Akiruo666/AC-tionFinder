@@ -524,3 +524,14 @@ key is not in the SDK files, to be confirmed), and still with a right click. New
 background opacity 0–100 % with `ac.setWindowBackground('relative', rgbm(…))`, or CSP's
 default; the window ID is to be confirmed in the game (the CSP check tab lists the window
 names CSP knows for this app).
+
+### 11.8 Grid rule at the race start (version 0.10)
+
+Bug found by the user in an online replay (Summit Point, 14 cars): a random car stood first
+before the start and went to lap 2 at its first crossing. Cause: the grid rule (within 250 m
+before the line → progress just below 0) was applied at the first sample of a car only. Online a
+car first appears in the pits or garage and is then teleported to the grid; since 0.5 a teleport
+does not change the lap, so a car whose first sample lay more than 250 m before the line kept
+lap 0 on the grid, a whole lap ahead. Now `unwrapProgress(…, startSample)` applies the grid rule
+at every sample up to the race start (`findStart`), and counts only real line crossings after it.
+Test: `tests/test_unwrap.lua` (pits → grid → start, teleport after the start).

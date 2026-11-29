@@ -655,8 +655,9 @@ local function startLapJob(info, positions)
   local count = positions.count
   lapData.step, lapData.count = positions.step, count
   -- the moment the field starts moving, for the race time in the tower
-  local okStart, startSample = pcall(ReplayFile.findStart, positions, positions.step * info.intervalMs / 1000, 15)
-  lapData.startFrame = okStart and startSample and startSample * positions.step or nil
+  local okStart, foundStart = pcall(ReplayFile.findStart, positions, positions.step * info.intervalMs / 1000, 15)
+  local startSample = (okStart and type(foundStart) == 'number') and foundStart or nil
+  lapData.startFrame = startSample and startSample * positions.step or nil
   lapData.state, lapData.percent, lapData.progress = 'computing', 0, {}
   local cars = {}
   for index, c in pairs(positions.cars) do cars[#cars + 1] = { index = index, pos = c } end
@@ -683,7 +684,7 @@ local function startLapJob(info, positions)
       end
       doneSamples = doneSamples + count
       local prog = ffi.new('double[?]', count)
-      ReplayFile.unwrapProgress(raw, count, prog, nil, lengthM, 250)
+      ReplayFile.unwrapProgress(raw, count, prog, nil, lengthM, 250, startSample)
       lapData.progress[car.index] = prog
     end
     lapData.percent = 100

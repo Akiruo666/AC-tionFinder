@@ -54,6 +54,7 @@ python3 tests/compare_python.py <OvertakeFinder checkout> <file.acreplay>
 luajit tests/smoke_app.lua <file.acreplay>
 luajit tests/live_sessions.lua
 luajit tests/test_names.lua
+luajit tests/test_unwrap.lua
 ```
 
 The first two print the same car list (Lua reader against the Python reader of AC Overtake
