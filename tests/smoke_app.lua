@@ -45,6 +45,8 @@ ac = {
   end,
   getSession = function(i) return { laps = 15, isTimedRace = false, startTime = 0 } end,
   getDriverNumber = function(i) return i + 1 end,
+  setWindowBackground = function(id, c) calls[#calls + 1] = 'background ' .. id end,
+  getAppWindows = function() return { { name = 'ACtionFinder/relative', title = 'AC-tionFinder Relative' } } end,
   isWindowOpen = function(id) return true end,
   setWindowOpen = function(id, open) calls[#calls + 1] = (open and 'open ' or 'close ') .. id end,
   getPatchVersion = function() return '0.2.x' end,
@@ -71,7 +73,7 @@ ui = setmetatable({
   getCursor = function() return vec2(10, 20) end,
   measureText = function(t) return vec2(#t * 7, 14) end,
   textLineHeight = function() return 14 end,
-  MouseButton = { Right = 1 },
+  MouseButton = { Right = 1 }, SelectableFlags = {},
   availableSpaceX = function() return 600 end,
   availableSpaceY = function() return 300 end,
   textLineHeightWithSpacing = function() return 18 end,
@@ -106,6 +108,7 @@ for step = 1, 80 do
   script.windowMain(0.1)
   script.windowTower(0.1)
   script.windowRelative(0.1)
+  script.windowRelativeSettings(0.1)
 end
 -- print the classification (found through the upvalues of script.update)
 local function upvalue(fn, name)

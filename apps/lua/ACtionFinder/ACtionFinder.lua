@@ -100,11 +100,12 @@ local settings = {
   relInitials = false,   -- initials (at most 3 characters) instead of full names
   relTime = true,
   relDistance = true,
+  relBgOpacity = -1,     -- background opacity in % (0..100); -1: CSP's default background
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
-  'relInitials', 'relTime', 'relDistance' }
+  'relInitials', 'relTime', 'relDistance', 'relBgOpacity' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -1192,6 +1193,18 @@ local function drawCspCheck()
   ui.textColored('  hide for screenshots: ' .. tostring(tower.windowResult or 'no screenshot yet'), DIM)
   local f = focusedCar()
   if f and tower.meta[f] then ui.textColored('  livery of the followed car: ' .. tostring(tower.meta[f].image), DIM) end
+  ui.text('Windows of this app known to CSP (ac.getAppWindows):')
+  local okW, windows = pcall(ac.getAppWindows)
+  if okW and type(windows) == 'table' then
+    for _, w in ipairs(windows) do
+      local name, title = tostring(w.name), tostring(w.title)
+      if (name .. title):lower():find('action', 1, true) then
+        ui.textColored(string.format('  name "%s", title "%s"', name, title), DIM)
+      end
+    end
+  else
+    ui.textColored('  not available', DIM)
+  end
   ui.textColored('  module src/replayfile.lua: ' .. (ReplayFile and 'loaded' or 'NOT loaded'), ReplayFile and WHITE or WARN)
   ui.text('Sim fields:')
   for _, n in ipairs({ 'isReplayActive', 'replayCurrentFrame', 'replayFrames', 'replayFrameMs', 'replayPlaybackRate',
@@ -1446,8 +1459,10 @@ end
 
 local REL_ME_BG = rgbm(1, 1, 1, 0.14)
 -- name colours for the lap difference, on the dark window and on a light (close) row
-local LAP_DOWN = { dark = hex('#64b5f6'), light = hex('#1565c0') }   -- blue: laps behind
-local LAP_UP = { dark = hex('#81c784'), light = hex('#2e7d32') }     -- green: laps ahead
+-- (vivid, so they stand out at a glance; a bar of the same colour at the left of the row)
+local LAP_DOWN = { dark = hex('#40c4ff'), light = hex('#0d47a1'), bar = hex('#2196f3') }  -- blue: laps behind
+local LAP_UP = { dark = hex('#69f0ae'), light = hex('#1b5e20'), bar = hex('#00c853') }    -- green: laps ahead
+local REL_BAR_W = 4
 
 -- Returns ahead (nearest first), behind (nearest first) and the followed row.
 local function relativeCars()
@@ -1479,6 +1494,21 @@ local function relativeCars()
   return ahead, behind, me
 end
 
+-- Background of the relative window: CSP's default, or dark with the chosen opacity.
+local REL_WINDOW_ID = 'relative'
+local relBgApplied = nil
+local function applyRelativeBackground(force)
+  local v = settings.relBgOpacity
+  if not force and relBgApplied == v then return end
+  relBgApplied = v
+  if not hasFunction(ac, 'setWindowBackground') then return end
+  if v < 0 then
+    pcall(ac.setWindowBackground, REL_WINDOW_ID, nil)
+  else
+    pcall(ac.setWindowBackground, REL_WINDOW_ID, rgbm(0.06, 0.06, 0.06, v / 100))
+  end
+end
+
 local function relativeMenu()
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
   local function stepper(label, key)
@@ -1506,6 +1536,19 @@ local function relativeMenu()
     setSetting('relDistance', not settings.relDistance)
     if not settings.relTime and not settings.relDistance then setSetting('relTime', true) end
   end
+  ui.separator()
+  ui.text('Background')
+  if not hasFunction(ac, 'setWindowBackground') then
+    ui.textColored('This CSP version has no ac.setWindowBackground.', WARN)
+  else
+    local current = settings.relBgOpacity < 0 and 60 or settings.relBgOpacity
+    ui.setNextItemWidth(150)
+    local value, changed = ui.slider('##relBg', current, 0, 100,
+      settings.relBgOpacity < 0 and 'CSP default' or 'Opacity %.0f%%')
+    if changed then setSetting('relBgOpacity', math.floor(value + 0.5)) end
+    ui.sameLine()
+    if ui.button('Default##relBg') then setSetting('relBgOpacity', -1) end
+  end
 end
 
 local function fmtRelTime(seconds, sign)
@@ -1523,13 +1566,8 @@ function script.windowRelative(dt)
   local width = ui.availableSpaceX()
   local origin = ui.getCursor()
 
-  -- gear icon at the top right, only while the mouse is over the window; checked by its
-  -- rectangle, so a click on it does not also select the row below it
+  applyRelativeBackground()
   local hovered = ui.windowHovered()
-  local g = math.floor(lineH)
-  local gp1 = vec2(origin.x + width - g - 2, origin.y + 1)
-  local gp2 = vec2(gp1.x + g, gp1.y + g)
-  local onGear = hovered and ui.rectHovered(gp1, gp2)
 
   if not me then
     ui.textColored('No car followed.', DIM)
@@ -1562,16 +1600,23 @@ function script.windowRelative(dt)
       local light = level ~= nil
       local base = light and DARK_TEXT or WHITE
       local nameColour = base
+      local lapColours = nil
       if e.me then
-        if meLapped then nameColour = LAP_DOWN.dark end
+        if meLapped then lapColours = LAP_DOWN end
       elseif e.laps < 0 then
-        nameColour = light and LAP_DOWN.light or LAP_DOWN.dark
+        lapColours = LAP_DOWN
       elseif e.laps > 0 then
-        nameColour = light and LAP_UP.light or LAP_UP.dark
+        lapColours = LAP_UP
       end
-      if r.pit and not e.me then base, nameColour = DIM, DIM end
+      if r.pit and not e.me then base, lapColours = DIM, nil end
+      if lapColours then
+        nameColour = light and lapColours.light or lapColours.dark
+        ui.drawRectFilled(p, vec2(p.x + REL_BAR_W, p.y + h), lapColours.bar)
+      elseif r.pit and not e.me then
+        nameColour = DIM
+      end
       local ty = p.y + (h - lineH) / 2
-      local x = p.x + 4
+      local x = p.x + REL_BAR_W + 4
 
       if settings.relPosition then
         ui.setCursor(vec2(x, ty))
@@ -1606,29 +1651,29 @@ function script.windowRelative(dt)
       end
 
       ui.setCursor(p)
-      if ui.invisibleButton('##rel' .. r.index, vec2(width, h)) and not onGear then focusCar(r.index) end
-      if ui.itemHovered() and not onGear then
+      if ui.invisibleButton('##rel' .. r.index, vec2(width, h)) then focusCar(r.index) end
+      if ui.itemHovered() then
         local lapText = (e.laps or 0) == 0 and 'same lap'
           or string.format('%+d lap%s', e.laps, math.abs(e.laps) == 1 and '' or 's')
         ui.setTooltip(r.name .. (e.me and '' or (' (' .. lapText .. ')'))
-          .. '\nClick: follow this car. Right click or gear: settings.')
+          .. '\nClick: follow this car. Gear icon or right click: settings.')
       end
     end
   end
 
-  if hovered then
-    ui.drawRectFilled(gp1, gp2, rgbm(0, 0, 0, 0.55))
-    pcall(ui.drawIcon, ui.Icons and ui.Icons.Settings or 'SETTINGS', gp1, gp2, onGear and WHITE or DIM)
-    if onGear then ui.setTooltip('Settings') end
-  end
-  local rightClick = ui.mouseClicked(ui.MouseButton and ui.MouseButton.Right or 1)
-  if (onGear and ui.mouseClicked(ui.MouseButton and ui.MouseButton.Left or 0)) or (hovered and rightClick) then
+  -- the gear icon in the title bar (manifest FUNCTION_SETTINGS) opens the same settings
+  if hovered and ui.mouseClicked(ui.MouseButton and ui.MouseButton.Right or 1) then
     ui.openPopup('##relMenu')
   end
   if ui.beginPopup('##relMenu') then
     relativeMenu()
     ui.endPopup()
   end
+end
+
+-- Settings of the relative window, opened by the gear icon in its title bar.
+function script.windowRelativeSettings(dt)
+  relativeMenu()
 end
 
 function script.windowMain(dt)
