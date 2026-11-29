@@ -163,5 +163,18 @@ end
 print(string.format('%-45s %d ahead, %d behind, %d laps down, %d laps up: %s', 'relative window around car 5',
   #ahead, #behind, lapped, lapping, relOk and 'OK' or 'WRONG'))
 if not relOk then failures = failures + 1 end
+-- 'Gap to the next car': the distances between neighbours add up to the distance to the
+-- followed car, and the time of the nearest car is the same in both modes.
+local sumOk = true
+for _, list in ipairs({ ahead, behind }) do
+  local sum = 0
+  for k, e in ipairs(list) do
+    sum = sum + e.nextMetres
+    if math.abs(sum - e.metres) > 0.01 then sumOk = false end
+    if k == 1 and e.nextSeconds ~= e.seconds then sumOk = false end
+  end
+end
+print(string.format('%-45s %s', 'relative window, gaps to the next car', sumOk and 'OK' or 'WRONG'))
+if not sumOk then failures = failures + 1 end
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

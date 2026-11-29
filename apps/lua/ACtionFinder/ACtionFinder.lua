@@ -101,11 +101,13 @@ local settings = {
   relTime = true,
   relDistance = true,
   relBgOpacity = -1,     -- background opacity in % (0..100); -1: CSP's default background
+  relGapNext = false,    -- gaps between neighbouring cars instead of to the followed car
+  towerBgOpacity = -1,   -- tower background opacity, like relBgOpacity
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
-  'relInitials', 'relTime', 'relDistance', 'relBgOpacity' }
+  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -1228,6 +1230,36 @@ end
 
 -------------------------------------------------------------------------------- tower window
 
+-- Window background: CSP's default, or dark with the chosen opacity. The window ID is the
+-- ID in manifest.ini (CSP's own apps call ac.setWindowBackground('main', ...) the same way).
+local bgApplied = {}
+local function applyBackground(windowId, key)
+  local v = settings[key]
+  if bgApplied[windowId] == v then return end
+  bgApplied[windowId] = v
+  if not hasFunction(ac, 'setWindowBackground') then return end
+  if v < 0 then
+    pcall(ac.setWindowBackground, windowId, nil)
+  else
+    pcall(ac.setWindowBackground, windowId, rgbm(0.06, 0.06, 0.06, v / 100))
+  end
+end
+
+local function backgroundSetting(key)
+  ui.text('Background')
+  if not hasFunction(ac, 'setWindowBackground') then
+    ui.textColored('This CSP version has no ac.setWindowBackground.', WARN)
+    return
+  end
+  local current = settings[key] < 0 and 60 or settings[key]
+  ui.setNextItemWidth(150)
+  local value, changed = ui.slider('##' .. key, current, 0, 100,
+    settings[key] < 0 and 'CSP default' or 'Opacity %.0f%%')
+  if changed then setSetting(key, math.floor(value + 0.5)) end
+  ui.sameLine()
+  if ui.button('Default##' .. key) then setSetting(key, -1) end
+end
+
 local TOWER_STRIPE = rgbm(1, 1, 1, 0.04)
 local TOWER_HEADER_BG = rgbm(0, 0, 0, 0.45)
 local LEADER_BG = hex('#1e88e5')          -- the leader stands out in bright blue
@@ -1326,8 +1358,16 @@ local function towerMenu()
   end
 end
 
+-- Settings of the tower, opened by the gear icon in its title bar (or a right click).
+function script.windowTowerSettings(dt)
+  towerMenu()
+  ui.separator()
+  backgroundSetting('towerBgOpacity')
+end
+
 function script.windowTower(dt)
   if field(sim, 'isMakingScreenshot') == true then return end   -- not on the photo
+  applyBackground('tower', 'towerBgOpacity')
   local rows = cls.rows
   local lineH = ui.textLineHeight()
   local h = math.floor(lineH + 8)
@@ -1447,7 +1487,7 @@ function script.windowTower(dt)
     ui.openPopup('##towerMenu')
   end
   if ui.beginPopup('##towerMenu') then
-    towerMenu()
+    script.windowTowerSettings(0)
     ui.endPopup()
   end
 end
@@ -1492,22 +1532,20 @@ local function relativeCars()
   end
   table.sort(ahead, function(a, b) return a.ds < b.ds end)
   table.sort(behind, function(a, b) return a.ds > b.ds end)
-  return ahead, behind, me
-end
-
--- Background of the relative window: CSP's default, or dark with the chosen opacity.
-local REL_WINDOW_ID = 'relative'
-local relBgApplied = nil
-local function applyRelativeBackground(force)
-  local v = settings.relBgOpacity
-  if not force and relBgApplied == v then return end
-  relBgApplied = v
-  if not hasFunction(ac, 'setWindowBackground') then return end
-  if v < 0 then
-    pcall(ac.setWindowBackground, REL_WINDOW_ID, nil)
-  else
-    pcall(ac.setWindowBackground, REL_WINDOW_ID, rgbm(0.06, 0.06, 0.06, v / 100))
+  -- gaps between neighbours: every car to the next one towards the followed car
+  for k, e in ipairs(ahead) do
+    local nearer = k == 1 and { row = me, ds = 0 } or ahead[k - 1]
+    local d = e.ds - nearer.ds
+    e.nextMetres = L > 0 and d * L or nil
+    e.nextSeconds = estimateSeconds(d, nearer.row, L, e.row)
   end
+  for k, e in ipairs(behind) do
+    local nearer = k == 1 and { row = me, ds = 0 } or behind[k - 1]
+    local d = nearer.ds - e.ds
+    e.nextMetres = L > 0 and -d * L or nil
+    e.nextSeconds = estimateSeconds(d, e.row, L, nearer.row)
+  end
+  return ahead, behind, me
 end
 
 local function relativeMenu()
@@ -1538,18 +1576,12 @@ local function relativeMenu()
     if not settings.relTime and not settings.relDistance then setSetting('relTime', true) end
   end
   ui.separator()
-  ui.text('Background')
-  if not hasFunction(ac, 'setWindowBackground') then
-    ui.textColored('This CSP version has no ac.setWindowBackground.', WARN)
-  else
-    local current = settings.relBgOpacity < 0 and 60 or settings.relBgOpacity
-    ui.setNextItemWidth(150)
-    local value, changed = ui.slider('##relBg', current, 0, 100,
-      settings.relBgOpacity < 0 and 'CSP default' or 'Opacity %.0f%%')
-    if changed then setSetting('relBgOpacity', math.floor(value + 0.5)) end
-    ui.sameLine()
-    if ui.button('Default##relBg') then setSetting('relBgOpacity', -1) end
-  end
+  if ui.menuItem('Gap to the followed car', not settings.relGapNext, keep) then setSetting('relGapNext', false) end
+  if ui.itemHovered() then ui.setTooltip('Every car: time and distance to the followed car (like AC\'s realtime app).') end
+  if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
+  if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
+  ui.separator()
+  backgroundSetting('relBgOpacity')
 end
 
 local function fmtRelTime(seconds, sign)
@@ -1567,7 +1599,7 @@ function script.windowRelative(dt)
   local width = ui.availableSpaceX()
   local origin = ui.getCursor()
 
-  applyRelativeBackground()
+  applyBackground('relative', 'relBgOpacity')
   local hovered = ui.windowHovered()
 
   if not me then
@@ -1592,7 +1624,9 @@ function script.windowRelative(dt)
     for _, e in ipairs(list) do
       local r = e.row
       local p = ui.getCursor()
-      local level = (not e.me) and gapLevel(e.seconds, e.metres and math.abs(e.metres)) or nil
+      local seconds, metres = e.seconds, e.metres
+      if settings.relGapNext and not e.me then seconds, metres = e.nextSeconds, e.nextMetres end
+      local level = (not e.me) and gapLevel(seconds, metres and math.abs(metres)) or nil
       if e.me then
         ui.drawRectFilled(p, vec2(p.x + width, p.y + h), REL_ME_BG)
       elseif level then
@@ -1640,12 +1674,12 @@ function script.windowRelative(dt)
       if not e.me then
         local sign = e.ds >= 0 and '+' or '-'
         if settings.relTime then
-          local t = fmtRelTime(e.seconds, sign)
+          local t = fmtRelTime(seconds, sign)
           ui.setCursor(vec2(p.x + width - distW - ui.measureText(t).x - 6, ty))
           ui.textColored(t, base)
         end
         if settings.relDistance then
-          local d = e.metres and (sign .. fmtDist(math.abs(e.metres))) or '-'
+          local d = metres and (sign .. fmtDist(math.abs(metres))) or '-'
           ui.setCursor(vec2(p.x + width - ui.measureText(d).x - 6, ty))
           ui.textColored(d, base)
         end
