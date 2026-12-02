@@ -176,5 +176,23 @@ for _, list in ipairs({ ahead, behind }) do
 end
 print(string.format('%-45s %s', 'relative window, gaps to the next car', sumOk and 'OK' or 'WRONG'))
 if not sumOk then failures = failures + 1 end
+-- 'Hide cars in the pits': car 6 stands in the pits and must disappear from the list.
+local settings = upvalue(relativeCars, 'settings')
+local function hasCar(index)
+  local a, b = relativeCars()
+  for _, list in ipairs({ a, b }) do
+    for _, e in ipairs(list) do if e.row.index == index then return true end end
+  end
+  return false
+end
+local shownBefore = hasCar(6)
+settings.relHidePit = true
+local hiddenOk = shownBefore and not hasCar(6)
+settings.relCloseColours = 'all'; script.windowRelative(0.1)
+settings.relCloseColours = 'off'; script.windowRelative(0.1)
+settings.relCloseColours = 'near'; script.windowRelative(0.1)
+settings.relHidePit = false
+print(string.format('%-45s %s', 'relative window, hide cars in the pits', hiddenOk and 'OK' or 'WRONG'))
+if not hiddenOk then failures = failures + 1 end
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)
