@@ -551,3 +551,18 @@ Test: `tests/test_unwrap.lua` (pits → grid → start, teleport after the start
   saw Si Woodc*ck → Grimbor 1.08 in the tower and Grimbor +1.45 in the relative window: the
   latter was the gap from the followed car (Gus Didier, +0.32 behind Si). The estimated times do
   not add up exactly because each uses the speed of its own car behind.
+
+### 11.10 Relative window: pits, close colours, yellow driver (version 0.12)
+
+After testing online (gear icon and background opacity work):
+- *Hide cars in the pits* (`relHidePit`, default off): cars in the pit lane are left out before
+  the ahead/behind lists and the gaps between neighbours are made, so only cars that are driving
+  are shown;
+- close-car colours (`relCloseColours`): `near` (default, the user's wish: only the car right
+  ahead and right behind, by its gap to the followed car), `all` (every row, by the gap shown)
+  or `off`;
+- the followed driver is shown in yellow (`#ffd600`), like AC's own realtime app; a blue bar
+  still shows when a car behind is a lap ahead.
+
+The user also saw that the times are not always the same as AC's realtime app: ours are
+estimates (distance / speed), see 6.1 for the exact measurement still to come.

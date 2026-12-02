@@ -102,12 +102,15 @@ local settings = {
   relDistance = true,
   relBgOpacity = -1,     -- background opacity in % (0..100); -1: CSP's default background
   relGapNext = false,    -- gaps between neighbouring cars instead of to the followed car
+  relHidePit = false,    -- leave out cars in the pit lane: only cars that are driving
+  relCloseColours = 'near', -- yellow/orange/red rows: 'near' (only the cars right ahead of and
+                            -- behind the followed car), 'all' or 'off'
   towerBgOpacity = -1,   -- tower background opacity, like relBgOpacity
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
-  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity' }
+  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -1499,6 +1502,7 @@ end
 -- A leader that is right behind on the track is shown behind, with a negative gap.
 
 local REL_ME_BG = rgbm(1, 1, 1, 0.14)
+local REL_ME_TEXT = hex('#ffd600')     -- the followed driver in yellow, like AC's realtime app
 -- name colours for the lap difference, on the dark window and on a light (close) row
 -- (vivid, so they stand out at a glance; a bar of the same colour at the left of the row)
 local LAP_DOWN = { dark = hex('#40c4ff'), light = hex('#0d47a1'), bar = hex('#2196f3') }  -- blue: laps behind
@@ -1515,7 +1519,7 @@ local function relativeCars()
   local L = cls.lengthM
   local ahead, behind = {}, {}
   for _, r in ipairs(rows) do
-    if r ~= me then
+    if r ~= me and not (settings.relHidePit and r.pit) then
       local ds = r.spline - me.spline
       ds = ds - math.floor(ds + 0.5)            -- wrapped to -0.5 .. 0.5 of a lap
       local laps = math.floor(r.progress - me.progress - ds + 0.5)
@@ -1581,6 +1585,15 @@ local function relativeMenu()
   if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
   if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
   ui.separator()
+  if ui.menuItem('Hide cars in the pits', settings.relHidePit, keep) then setSetting('relHidePit', not settings.relHidePit) end
+  if ui.itemHovered() then ui.setTooltip('Only cars that are driving on the track.') end
+  ui.separator()
+  ui.textColored('Close-car colours', DIM)
+  if ui.menuItem('Only next to the followed car', settings.relCloseColours == 'near', keep) then setSetting('relCloseColours', 'near') end
+  if ui.itemHovered() then ui.setTooltip('Yellow/orange/red only for the car right ahead and right behind, by its gap to the followed car.') end
+  if ui.menuItem('All cars', settings.relCloseColours == 'all', keep) then setSetting('relCloseColours', 'all') end
+  if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
+  ui.separator()
   backgroundSetting('relBgOpacity')
 end
 
@@ -1626,7 +1639,15 @@ function script.windowRelative(dt)
       local p = ui.getCursor()
       local seconds, metres = e.seconds, e.metres
       if settings.relGapNext and not e.me then seconds, metres = e.nextSeconds, e.nextMetres end
-      local level = (not e.me) and gapLevel(seconds, metres and math.abs(metres)) or nil
+      -- close colours: all rows, only the cars right next to the followed car, or none
+      local level = nil
+      if not e.me and settings.relCloseColours ~= 'off' then
+        if settings.relCloseColours == 'all' then
+          level = gapLevel(seconds, metres and math.abs(metres))
+        elseif e == ahead[1] or e == behind[1] then
+          level = gapLevel(e.seconds, e.metres and math.abs(e.metres))
+        end
+      end
       if e.me then
         ui.drawRectFilled(p, vec2(p.x + width, p.y + h), REL_ME_BG)
       elseif level then
@@ -1650,6 +1671,7 @@ function script.windowRelative(dt)
       elseif r.pit and not e.me then
         nameColour = DIM
       end
+      if e.me then base, nameColour = REL_ME_TEXT, REL_ME_TEXT end   -- the bar still shows a lap down
       local ty = p.y + (h - lineH) / 2
       local x = p.x + REL_BAR_W + 4
 
