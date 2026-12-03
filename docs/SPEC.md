@@ -566,3 +566,18 @@ After testing online (gear icon and background opacity work):
 
 The user also saw that the times are not always the same as AC's realtime app: ours are
 estimates (distance / speed), see 6.1 for the exact measurement still to come.
+
+### 11.11 Font size and auto size for the tower and the relative window (version 0.13)
+
+- Font size per window (`towerFont`, `relFont`, 8–32, default 14) with `<` `>` buttons in the
+  settings. The text of both windows is drawn with DirectWrite (`ui.dwriteDrawText`,
+  `ui.measureDWriteText`, inside `ui.pushDWriteFont('Segoe UI')` … `ui.popDWriteFont()`), which
+  takes any size; without it the normal UI font is used. Row height, icon and column widths
+  follow the font size.
+- *Auto size* per window (`towerAutoSize`, `relAutoSize`, default on): the window gets the size
+  of its content with `ac.setWindowSizeConstraints(id, size, size)`: width from the longest
+  name and the columns that are on, height from the rows shown (cars ahead/behind, cars in the
+  race). The space around the content (title bar, padding) is the window size minus the
+  available space at the start of the window function; the smallest value is kept so a
+  temporary scroll bar does not make the window grow. Off: the constraints are released
+  (80×40 … 4000×4000) and the user drags the window.

@@ -46,6 +46,10 @@ ac = {
   getSession = function(i) return { laps = 15, isTimedRace = false, startTime = 0 } end,
   getDriverNumber = function(i) return i + 1 end,
   setWindowBackground = function(id, c) calls[#calls + 1] = 'background ' .. id end,
+  setWindowSizeConstraints = function(id, a, b)
+    SIZES = SIZES or {}
+    SIZES[id] = string.format('%dx%d', a.x, a.y)
+  end,
   getAppWindows = function() return { { name = 'ACtionFinder/relative', title = 'AC-tionFinder Relative' } } end,
   isWindowOpen = function(id) return true end,
   setWindowOpen = function(id, open) calls[#calls + 1] = (open and 'open ' or 'close ') .. id end,
@@ -67,19 +71,23 @@ io.fileSize = function(p) return 15391155 end
 os.preciseClock = os.clock
 os.openFileDialog = function() end
 
+CURSOR = vec2(8, 32)
 local clickRow = nil
 local function noop() end
 ui = setmetatable({
-  getCursor = function() return vec2(10, 20) end,
+  getCursor = function() return vec2(CURSOR.x, CURSOR.y) end,
+  setCursor = function(v) CURSOR = vec2(v.x, v.y) end,
   measureText = function(t) return vec2(#t * 7, 14) end,
+  measureDWriteText = function(t, size) return vec2(#t * size * 0.5, size * 1.25) end,
+  windowSize = function() return vec2(300, 400) end,
   textLineHeight = function() return 14 end,
   MouseButton = { Right = 1 }, SelectableFlags = {},
-  availableSpaceX = function() return 600 end,
-  availableSpaceY = function() return 300 end,
+  availableSpaceX = function() return 300 - 16 end,
+  availableSpaceY = function() return 400 - 40 end,
   textLineHeightWithSpacing = function() return 18 end,
   button = function(label) return (label == '+10 s' and STEP == 5) end,
   radioButton = function() return false end,
-  invisibleButton = function(id) return id == clickRow end,
+  invisibleButton = function(id, size) CURSOR = vec2(CURSOR.x, CURSOR.y + size.y + 4) return id == clickRow end,
   itemHovered = function() return true end,
   slider = function(label, v) return v, false end,
   childWindow = function(id, size, border, fn) fn() end,
@@ -106,8 +114,8 @@ for step = 1, 80 do
   sim.isMakingScreenshot = (step == 30 or step == 31)
   script.update(0.1)
   script.windowMain(0.1)
-  script.windowTower(0.1)
-  script.windowRelative(0.1)
+  CURSOR = vec2(8, 32); script.windowTower(0.1)
+  CURSOR = vec2(8, 32); script.windowRelative(0.1)
   script.windowRelativeSettings(0.1)
   script.windowTowerSettings(0.1)
 end
@@ -149,3 +157,13 @@ for _, r in ipairs(cls.rows) do
 end
 print(string.format('paused replay, speed 0 from the game: %d of %d gaps missing, speed from the file %.0f km/h: %s',
   missing, #cls.rows - 1, cls.rows[2].speedKmh, missing == 0 and 'OK' or 'WRONG'))
+
+-- Auto size: the size the windows asked for, at font size 14 and 20
+local settings = upvalue(script.windowTowerSettings, 'settings') or upvalue(upvalue(script.windowTower, 'draw'), 'settings')
+print('window sizes at font 14: tower ' .. tostring(SIZES and SIZES.tower) .. ', relative ' .. tostring(SIZES and SIZES.relative))
+settings.towerFont, settings.relFont = 20, 20
+CURSOR = vec2(8, 32); script.windowTower(0.1); CURSOR = vec2(8, 32); script.windowRelative(0.1)
+print('window sizes at font 20: tower ' .. tostring(SIZES.tower) .. ', relative ' .. tostring(SIZES.relative))
+settings.towerAutoSize, settings.relAutoSize = false, false
+CURSOR = vec2(8, 32); script.windowTower(0.1); CURSOR = vec2(8, 32); script.windowRelative(0.1)
+print('auto size off: tower ' .. tostring(SIZES.tower) .. ', relative ' .. tostring(SIZES.relative))

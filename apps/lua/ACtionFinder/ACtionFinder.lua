@@ -106,11 +106,16 @@ local settings = {
   relCloseColours = 'near', -- yellow/orange/red rows: 'near' (only the cars right ahead of and
                             -- behind the followed car), 'all' or 'off'
   towerBgOpacity = -1,   -- tower background opacity, like relBgOpacity
+  towerFont = 14,        -- font size of the tower (8..32)
+  towerAutoSize = true,  -- the tower window takes the size of its content
+  relFont = 14,          -- font size of the relative window
+  relAutoSize = true,    -- the relative window takes the size of its content
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
-  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours' }
+  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
+  'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -1263,6 +1268,109 @@ local function backgroundSetting(key)
   if ui.button('Default##' .. key) then setSetting(key, -1) end
 end
 
+-------------------------------------------------------------------------------- text size, window size
+
+-- The tower and the relative window draw their text with DirectWrite, which takes any
+-- font size (ui.dwriteDrawText); without it, the normal UI font (one fixed size) is used.
+local DWRITE = hasFunction(ui, 'dwriteDrawText') and hasFunction(ui, 'measureDWriteText')
+local widthCache, widthCacheCount, heightCache = {}, 0, {}
+
+local function textW(text, size)
+  if not DWRITE then return ui.measureText(text).x end
+  local key = size .. '|' .. text
+  local w = widthCache[key]
+  if not w then
+    local ok, v = pcall(ui.measureDWriteText, text, size)
+    w = (ok and v) and v.x or ui.measureText(text).x
+    if widthCacheCount > 4000 then widthCache, widthCacheCount = {}, 0 end
+    widthCache[key], widthCacheCount = w, widthCacheCount + 1
+  end
+  return w
+end
+
+local function textH(size)
+  if not DWRITE then return ui.textLineHeight() end
+  local hgt = heightCache[size]
+  if not hgt then
+    local ok, v = pcall(ui.measureDWriteText, 'Ag', size)
+    hgt = (ok and v) and v.y or ui.textLineHeight()
+    heightCache[size] = hgt
+  end
+  return hgt
+end
+
+local function textAt(text, x, y, colour, size)
+  if DWRITE then
+    ui.dwriteDrawText(text, size, vec2(x, y), colour)
+  else
+    ui.setCursor(vec2(x, y))
+    ui.textColored(text, colour)
+  end
+end
+
+-- Runs a window function with the DirectWrite font set (Segoe UI), and always pops it.
+local function withFont(draw)
+  return function(dt)
+    if not DWRITE then return draw(dt) end
+    ui.pushDWriteFont('Segoe UI')
+    local ok, err = pcall(draw, dt)
+    ui.popDWriteFont()
+    if not ok then error(err, 0) end
+  end
+end
+
+local function fontSetting(key)
+  ui.text('Font size')
+  ui.sameLine(110)
+  if ui.button('<##' .. key, vec2(22, 0)) then setSetting(key, math.max(8, settings[key] - 1)) end
+  ui.sameLine()
+  ui.text(tostring(settings[key]))
+  ui.sameLine()
+  if ui.button('>##' .. key, vec2(22, 0)) then setSetting(key, math.min(32, settings[key] + 1)) end
+  if not DWRITE then ui.textColored('This CSP version cannot change the font size.', WARN) end
+end
+
+local function autoSizeSetting(key)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  if ui.menuItem('Auto size', settings[key], keep) then setSetting(key, not settings[key]) end
+  if ui.itemHovered() then
+    ui.setTooltip('On: the window takes the size of what it shows.\nOff: drag the window to the size you want.')
+  end
+end
+
+-- Window size: with auto size the window gets exactly the size of its content
+-- (ac.setWindowSizeConstraints with the same minimum and maximum); without, the user drags
+-- it. The space around the content (title bar, padding) is the window size minus the
+-- available space at the start of the window function; the smallest value seen is kept,
+-- so a scroll bar that shows for a moment does not make the window grow.
+local sizeState, overheadMin = {}, {}
+
+local function windowOverhead(windowId)
+  local ok, size = pcall(ui.windowSize)
+  if not ok or not size then return nil end
+  local o = vec2(size.x - ui.availableSpaceX(), size.y - ui.availableSpaceY())
+  local m = overheadMin[windowId]
+  if not m or o.x < m.x or o.y < m.y then
+    m = vec2(m and math.min(m.x, o.x) or o.x, m and math.min(m.y, o.y) or o.y)
+    overheadMin[windowId] = m
+  end
+  return m, size
+end
+
+local function sizeWindow(windowId, auto, contentW, contentH, overhead, current)
+  if not hasFunction(ac, 'setWindowSizeConstraints') then return end
+  if auto and overhead and current then
+    local target = vec2(math.ceil(contentW + overhead.x), math.ceil(contentH + overhead.y))
+    if sizeState[windowId] ~= 'auto' or math.abs(target.x - current.x) > 1 or math.abs(target.y - current.y) > 1 then
+      pcall(ac.setWindowSizeConstraints, windowId, target, target)
+      sizeState[windowId] = 'auto'
+    end
+  elseif not auto and sizeState[windowId] ~= 'free' then
+    pcall(ac.setWindowSizeConstraints, windowId, vec2(80, 40), vec2(4000, 4000))
+    sizeState[windowId] = 'free'
+  end
+end
+
 local TOWER_STRIPE = rgbm(1, 1, 1, 0.04)
 local TOWER_HEADER_BG = rgbm(0, 0, 0, 0.45)
 local LEADER_BG = hex('#1e88e5')          -- the leader stands out in bright blue
@@ -1365,51 +1473,80 @@ end
 function script.windowTowerSettings(dt)
   towerMenu()
   ui.separator()
+  fontSetting('towerFont')
+  autoSizeSetting('towerAutoSize')
+  ui.separator()
   backgroundSetting('towerBgOpacity')
 end
 
-function script.windowTower(dt)
+local function drawTower(dt)
   if field(sim, 'isMakingScreenshot') == true then return end   -- not on the photo
   applyBackground('tower', 'towerBgOpacity')
+  local overhead, winSize = windowOverhead('tower')
+  local auto = settings.towerAutoSize
+  local fs = settings.towerFont
   local rows = cls.rows
-  local lineH = ui.textLineHeight()
-  local h = math.floor(lineH + 8)
+  local lineH = textH(fs)
+  local h = math.floor(lineH + fs * 0.55 + 2)
   local icon = h - 6
-  local width = ui.availableSpaceX()
-  local gapW = math.max(ui.measureText('+1 LAPS').x, ui.measureText('Interval').x) + 10
   local focused = focusedCar()
+  local posRight = textW('88', fs) + 10          -- right edge of the position number
+  local ix = posRight + 6                         -- livery icon
+  local nameX = ix + icon + 6
+  local gapW = math.max(textW('+1 LAPS', fs), textW('Interval', fs)) + 12
+  local tagW = textW('PIT', fs) + 8
 
-  -- extra columns, right to left from the window edge
-  -- (only those that fit: the interval and at least a short name always come first)
+  local function labelOf(row)
+    local meta = tower.meta[row.index] or {}
+    return settings.towerInitials and (meta.initials or row.name) or row.name
+  end
+
+  -- widths: with auto size from the content, otherwise from the window
+  local nameW = textW('WWWWW', fs)
+  if auto then
+    for _, row in ipairs(rows) do
+      local w = textW(labelOf(row), fs)
+      if row.pit and towerGap(row) ~= 'PIT' then w = w + tagW end
+      nameW = math.max(nameW, w)
+    end
+  end
   local extras, extrasW = {}, 0
-  local fixedW = 32 + icon + 6 + ui.measureText('WWWWW').x + gapW
+  local width = auto and math.huge or ui.availableSpaceX()
   for _, e in ipairs(TOWER_EXTRAS) do
     if settings[e.key] then
-      local w = math.max(ui.measureText(e.sample).x, ui.measureText(e.title).x) + 12
-      if fixedW + extrasW + w <= width then
+      local w = math.max(textW(e.sample, fs), textW(e.title, fs)) + 14
+      -- (without auto size only the columns that fit: the interval and a short name first)
+      if auto or nameX + nameW + 8 + gapW + extrasW + w <= width then
         extras[#extras + 1] = { def = e, w = w }
         extrasW = extrasW + w
       end
     end
   end
+  local left, right = nil, nil
+  if settings.towerHeader then left, right = towerHeader(rows) end
+  if auto then
+    width = nameX + nameW + 8 + gapW + extrasW
+    if left or right then
+      width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + 30)
+    end
+  end
   local gapRight = width - extrasW            -- right edge of the interval column
+  local top = ui.getCursor().y
 
   if settings.towerHeader then
     local p = ui.getCursor()
     ui.drawRectFilled(p, vec2(p.x + width, p.y + h), TOWER_HEADER_BG)
-    local left, right = towerHeader(rows)
     local ty = p.y + (h - lineH) / 2
-    if left then ui.setCursor(vec2(p.x + 6, ty)); ui.textColored(left, WHITE) end
-    if right then ui.setCursor(vec2(p.x + width - ui.measureText(right).x - 6, ty)); ui.textColored(right, WHITE) end
+    if left then textAt(left, p.x + 6, ty, WHITE, fs) end
+    if right then textAt(right, p.x + width - textW(right, fs) - 6, ty, WHITE, fs) end
     ui.setCursor(vec2(p.x, p.y + h + 2))
   end
 
   -- column titles, as soon as there is more than one number per row
   if #extras > 0 then
     local p = ui.getCursor()
-    local function title(text, right)
-      ui.setCursor(vec2(right - ui.measureText(text).x - 6, p.y))
-      ui.textColored(text, DIM)
+    local function title(text, rightEdge)
+      textAt(text, rightEdge - textW(text, fs) - 6, p.y, DIM, fs)
     end
     title('Interval', p.x + gapRight)
     local x = p.x + gapRight
@@ -1420,7 +1557,11 @@ function script.windowTower(dt)
     ui.setCursor(vec2(p.x, p.y + lineH + 2))
   end
 
-  if #rows == 0 then ui.textColored('No cars.', DIM) end
+  if #rows == 0 then
+    local p = ui.getCursor()
+    textAt('No cars.', p.x, p.y, DIM, fs)
+    ui.setCursor(vec2(p.x, p.y + h))
+  end
   for _, row in ipairs(rows) do
     local p = ui.getCursor()
     local level = row.level
@@ -1437,53 +1578,44 @@ function script.windowTower(dt)
     local meta = tower.meta[row.index] or {}
 
     local posText = tostring(row.pos)
-    ui.setCursor(vec2(p.x + 26 - ui.measureText(posText).x, ty))
-    ui.textColored(posText, colour)
+    textAt(posText, p.x + posRight - textW(posText, fs), ty, colour, fs)
 
-    local ix = p.x + 32
     if meta.image then
-      pcall(ui.drawImage, meta.image, vec2(ix, p.y + 3), vec2(ix + icon, p.y + 3 + icon))
+      pcall(ui.drawImage, meta.image, vec2(p.x + ix, p.y + 3), vec2(p.x + ix + icon, p.y + 3 + icon))
     end
 
-    local nx = ix + icon + 6
-    local label = settings.towerInitials and (meta.initials or row.name) or row.name
     local gap = towerGap(row)
     local nameEnd = p.x + gapRight - gapW
     if row.pit and gap ~= 'PIT' then
       -- small PIT tag between the name and the interval
-      local tagW = ui.measureText('PIT').x + 8
       nameEnd = nameEnd - tagW
-      ui.setCursor(vec2(nameEnd + 4, ty))
-      ui.textColored('PIT', (level and not leader) and DARK_TEXT or DIM)
+      textAt('PIT', nameEnd + 4, ty, (level and not leader) and DARK_TEXT or DIM, fs)
     end
-    ui.pushClipRect(vec2(nx, p.y), vec2(nameEnd, p.y + h))
-    ui.setCursor(vec2(nx, ty))
-    ui.textColored(label, colour)
+    ui.pushClipRect(vec2(p.x + nameX, p.y), vec2(nameEnd, p.y + h))
+    textAt(labelOf(row), p.x + nameX, ty, colour, fs)
     ui.popClipRect()
 
-    ui.setCursor(vec2(p.x + gapRight - ui.measureText(gap).x - 6, ty))
-    ui.textColored(gap, colour)
+    textAt(gap, p.x + gapRight - textW(gap, fs) - 6, ty, colour, fs)
 
     local x = p.x + gapRight
     for _, c in ipairs(extras) do
       local text = c.def.text(row, meta)
       x = x + c.w
-      if text ~= '' then
-        ui.setCursor(vec2(x - ui.measureText(text).x - 6, ty))
-        ui.textColored(text, colour)
-      end
+      if text ~= '' then textAt(text, x - textW(text, fs) - 6, ty, colour, fs) end
     end
 
     ui.setCursor(p)
     if ui.invisibleButton('##tower' .. row.index, vec2(width, h)) then focusCar(row.index) end
     if ui.itemHovered() then
       ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
-      ui.setTooltip(row.name .. '\nClick: follow this car. Right click: what the tower shows.')
+      ui.setTooltip(row.name .. '\nClick: follow this car. Gear icon or right click: settings.')
     end
     if row.index == focused then
       ui.drawRect(p, vec2(p.x + width, p.y + h), (level and not leader) and level.strong or WHITE, 0, nil, 2)
     end
   end
+
+  sizeWindow('tower', auto, width, ui.getCursor().y - top, overhead, winSize)
 
   -- one menu for the whole tower
   if ui.windowHovered() and ui.mouseClicked(ui.MouseButton and ui.MouseButton.Right or 1) then
@@ -1494,6 +1626,8 @@ function script.windowTower(dt)
     ui.endPopup()
   end
 end
+
+script.windowTower = withFont(drawTower)
 
 -------------------------------------------------------------------------------- relative window
 
@@ -1594,6 +1728,9 @@ local function relativeMenu()
   if ui.menuItem('All cars', settings.relCloseColours == 'all', keep) then setSetting('relCloseColours', 'all') end
   if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
   ui.separator()
+  fontSetting('relFont')
+  autoSizeSetting('relAutoSize')
+  ui.separator()
   backgroundSetting('relBgOpacity')
 end
 
@@ -1603,20 +1740,25 @@ local function fmtRelTime(seconds, sign)
   return string.format('%s%.1f', sign, seconds)
 end
 
-function script.windowRelative(dt)
+local function drawRelative(dt)
   if field(sim, 'isMakingScreenshot') == true then return end   -- not on the photo
-  local ahead, behind, me = relativeCars()
-  local lineH = ui.textLineHeight()
-  local h = math.floor(lineH + 6)
-  local icon = h - 6
-  local width = ui.availableSpaceX()
-  local origin = ui.getCursor()
-
   applyBackground('relative', 'relBgOpacity')
+  local overhead, winSize = windowOverhead('relative')
+  local auto = settings.relAutoSize
+  local fs = settings.relFont
+  local ahead, behind, me = relativeCars()
+  local lineH = textH(fs)
+  local h = math.floor(lineH + fs * 0.4 + 2)
+  local icon = h - 6
   local hovered = ui.windowHovered()
+  local top = ui.getCursor().y
+  local width = auto and 0 or ui.availableSpaceX()
 
   if not me then
-    ui.textColored('No car followed.', DIM)
+    local p = ui.getCursor()
+    textAt('No car followed.', p.x, p.y, DIM, fs)
+    ui.setCursor(vec2(p.x, p.y + h))
+    width = math.max(width, textW('No car followed.', fs) + 8)
   else
     -- rows: furthest ahead at the top, the followed car in the middle
     local list = {}
@@ -1630,9 +1772,23 @@ function script.windowRelative(dt)
       if behind[k].laps > 0 then meLapped = true end
     end
 
-    local timeW = settings.relTime and ui.measureText('-88.88').x + 10 or 0
-    local distW = settings.relDistance and ui.measureText('-8888 ft').x + 10 or 0
-    local posW = settings.relPosition and ui.measureText('P88').x + 6 or 0
+    local timeW = settings.relTime and textW('-88.88', fs) + 12 or 0
+    local distW = settings.relDistance and textW('-8888 ft', fs) + 12 or 0
+    local posW = settings.relPosition and textW('P88', fs) + 8 or 0
+    local iconW = settings.relIcon and icon + 5 or 0
+    local nameX = REL_BAR_W + 4 + posW + iconW
+
+    local function labelOf(r, isMe)
+      local meta = tower.meta[r.index] or {}
+      local label = settings.relInitials and (meta.short or meta.initials or r.name) or r.name
+      if r.pit and not isMe then label = label .. ' (PIT)' end
+      return label
+    end
+    if auto then
+      local nameW = textW('WWW', fs)
+      for _, e in ipairs(list) do nameW = math.max(nameW, textW(labelOf(e.row, e.me), fs)) end
+      width = nameX + nameW + 10 + timeW + distW
+    end
 
     for _, e in ipairs(list) do
       local r = e.row
@@ -1676,34 +1832,30 @@ function script.windowRelative(dt)
       local x = p.x + REL_BAR_W + 4
 
       if settings.relPosition then
-        ui.setCursor(vec2(x, ty))
-        ui.textColored('P' .. r.pos, base)
+        textAt('P' .. r.pos, x, ty, base, fs)
         x = x + posW
       end
       local meta = tower.meta[r.index] or {}
-      if settings.relIcon and meta.image then
-        pcall(ui.drawImage, meta.image, vec2(x, p.y + 3), vec2(x + icon, p.y + 3 + icon))
-        x = x + icon + 5
+      if settings.relIcon then
+        if meta.image then
+          pcall(ui.drawImage, meta.image, vec2(x, p.y + 3), vec2(x + icon, p.y + 3 + icon))
+        end
+        x = x + iconW
       end
-      local label = settings.relInitials and (meta.short or meta.initials or r.name) or r.name
-      if r.pit and not e.me then label = label .. ' (PIT)' end
       local right = p.x + width - timeW - distW
       ui.pushClipRect(vec2(x, p.y), vec2(right, p.y + h))
-      ui.setCursor(vec2(x, ty))
-      ui.textColored(label, nameColour)
+      textAt(labelOf(r, e.me), x, ty, nameColour, fs)
       ui.popClipRect()
 
       if not e.me then
         local sign = e.ds >= 0 and '+' or '-'
         if settings.relTime then
           local t = fmtRelTime(seconds, sign)
-          ui.setCursor(vec2(p.x + width - distW - ui.measureText(t).x - 6, ty))
-          ui.textColored(t, base)
+          textAt(t, p.x + width - distW - textW(t, fs) - 6, ty, base, fs)
         end
         if settings.relDistance then
           local d = metres and (sign .. fmtDist(math.abs(metres))) or '-'
-          ui.setCursor(vec2(p.x + width - ui.measureText(d).x - 6, ty))
-          ui.textColored(d, base)
+          textAt(d, p.x + width - textW(d, fs) - 6, ty, base, fs)
         end
       end
 
@@ -1718,6 +1870,8 @@ function script.windowRelative(dt)
     end
   end
 
+  sizeWindow('relative', auto, width, ui.getCursor().y - top, overhead, winSize)
+
   -- the gear icon in the title bar (manifest FUNCTION_SETTINGS) opens the same settings
   if hovered and ui.mouseClicked(ui.MouseButton and ui.MouseButton.Right or 1) then
     ui.openPopup('##relMenu')
@@ -1727,6 +1881,8 @@ function script.windowRelative(dt)
     ui.endPopup()
   end
 end
+
+script.windowRelative = withFont(drawRelative)
 
 -- Settings of the relative window, opened by the gear icon in its title bar.
 function script.windowRelativeSettings(dt)
