@@ -37,6 +37,7 @@ ac = {
 local function noop() end
 ui = setmetatable({ getCursor = function() return vec2(0, 0) end, availableSpaceX = function() return 600 end,
   availableSpaceY = function() return 300 end, textLineHeightWithSpacing = function() return 18 end,
+  windowSize = function() return vec2(300, 400) end,
   textLineHeight = function() return 14 end, measureText = function(t) return vec2(#t * 7, 14) end,
   MouseButton = { Left = 0, Right = 1 }, Icons = { Settings = 'SETTINGS' }, SelectableFlags = {},
   slider = function(l, v) return v, false end, childWindow = function(id, s, b, fn) fn() end,
@@ -140,7 +141,7 @@ if not ok then failures = failures + 1 end
 -- Relative window: cars around car 5 on the track, with their lap difference.
 sim.focusedCar = 5
 for _ = 1, 3 do drive(speeds, 3) end
-local relativeCars = upvalue(script.windowRelative, 'relativeCars')
+local relativeCars = upvalue(upvalue(script.windowRelative, 'draw'), 'relativeCars')
 local ahead, behind, me = relativeCars()
 script.windowRelative(0.1)                       -- must run without errors
 local relOk = me and me.index == 5
