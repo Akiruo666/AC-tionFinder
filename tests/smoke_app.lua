@@ -167,3 +167,20 @@ print('window sizes at font 20: tower ' .. tostring(SIZES.tower) .. ', relative 
 settings.towerAutoSize, settings.relAutoSize = false, false
 CURSOR = vec2(8, 32); script.windowTower(0.1); CURSOR = vec2(8, 32); script.windowRelative(0.1)
 print('auto size off: tower ' .. tostring(SIZES.tower) .. ', relative ' .. tostring(SIZES.relative))
+
+-- Relative window: a click on a row follows the car only when that setting is on.
+local function clickRelative(index)
+  local before = #calls
+  clickRow = '##rel' .. index
+  CURSOR = vec2(8, 32); script.windowRelative(0.1)
+  clickRow = nil
+  for k = before + 1, #calls do if calls[k] == 'focus ' .. index then return true end end
+  return false
+end
+local target = (sim.focusedCar + 1) % 6
+settings.relClickFollow = false
+local off = clickRelative(target)
+settings.relClickFollow = true
+local on = clickRelative(target)
+print(string.format('relative click: setting off -> follows %s, on -> follows %s: %s', tostring(off), tostring(on),
+  (not off and on) and 'OK' or 'WRONG'))
