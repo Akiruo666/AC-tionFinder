@@ -581,3 +581,10 @@ estimates (distance / speed), see 6.1 for the exact measurement still to come.
   available space at the start of the window function; the smallest value is kept so a
   temporary scroll bar does not make the window grow. Off: the constraints are released
   (80×40 … 4000×4000) and the user drags the window.
+
+### 11.12 Relative window: clicking can be switched off (version 0.14)
+
+Tested by the user in an online race. New setting *Click a name to follow that car*
+(`relClickFollow`, default on): off, a click in the relative window does nothing, so no car is
+followed by accident while driving. The rows stay invisible buttons, so a click does not
+drag the window either.

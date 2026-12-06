@@ -110,12 +110,14 @@ local settings = {
   towerAutoSize = true,  -- the tower window takes the size of its content
   relFont = 14,          -- font size of the relative window
   relAutoSize = true,    -- the relative window takes the size of its content
+  relClickFollow = true, -- a click on a row of the relative window follows that car
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
   'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
-  'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize' }
+  'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
+  'relClickFollow' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -1719,6 +1721,11 @@ local function relativeMenu()
   if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
   if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
   ui.separator()
+  if ui.menuItem('Click a name to follow that car', settings.relClickFollow, keep) then
+    setSetting('relClickFollow', not settings.relClickFollow)
+  end
+  if ui.itemHovered() then ui.setTooltip('Off: clicking in the window does nothing, so no car gets followed by accident.') end
+  ui.separator()
   if ui.menuItem('Hide cars in the pits', settings.relHidePit, keep) then setSetting('relHidePit', not settings.relHidePit) end
   if ui.itemHovered() then ui.setTooltip('Only cars that are driving on the track.') end
   ui.separator()
@@ -1860,12 +1867,14 @@ local function drawRelative(dt)
       end
 
       ui.setCursor(p)
-      if ui.invisibleButton('##rel' .. r.index, vec2(width, h)) then focusCar(r.index) end
+      -- (the row stays an item when clicking is off, so a click does not drag the window)
+      if ui.invisibleButton('##rel' .. r.index, vec2(width, h)) and settings.relClickFollow then focusCar(r.index) end
       if ui.itemHovered() then
         local lapText = (e.laps or 0) == 0 and 'same lap'
           or string.format('%+d lap%s', e.laps, math.abs(e.laps) == 1 and '' or 's')
         ui.setTooltip(r.name .. (e.me and '' or (' (' .. lapText .. ')'))
-          .. '\nClick: follow this car. Gear icon or right click: settings.')
+          .. (settings.relClickFollow and '\nClick: follow this car.' or '')
+          .. '\nGear icon or right click: settings.')
       end
     end
   end
