@@ -45,6 +45,8 @@ ac = {
   end,
   getSession = function(i) return { laps = 15, isTimedRace = false, startTime = 0 } end,
   getDriverNumber = function(i) return i + 1 end,
+  getTyresName = function(i) return ({ 'S', 'M', 'H', 'W', 'SS', 'ST' })[i + 1] end,
+  getTyresLongName = function(i) return ({ 'Soft (S)', 'Medium (M)', 'Hard (H)', 'Wet (W)', 'Supersoft (SS)', 'Street (ST)' })[i + 1] end,
   setWindowBackground = function(id, c) calls[#calls + 1] = 'background ' .. id end,
   setWindowSizeConstraints = function(id, a, b)
     SIZES = SIZES or {}
@@ -78,6 +80,9 @@ ui = setmetatable({
   getCursor = function() return vec2(CURSOR.x, CURSOR.y) end,
   setCursor = function(v) CURSOR = vec2(v.x, v.y) end,
   measureText = function(t) return vec2(#t * 7, 14) end,
+  drawCircle = function(c, r, col) RINGS = (RINGS or 0) + 1 end,
+  drawText = function(t) LETTERS = (LETTERS or 0) + 1 end,
+  dwriteDrawText = function(t) LETTERS = (LETTERS or 0) + 1 end,
   measureDWriteText = function(t, size) return vec2(#t * size * 0.5, size * 1.25) end,
   windowSize = function() return vec2(300, 400) end,
   textLineHeight = function() return 14 end,
@@ -184,3 +189,18 @@ settings.relClickFollow = true
 local on = clickRelative(target)
 print(string.format('relative click: setting off -> follows %s, on -> follows %s: %s', tostring(off), tostring(on),
   (not off and on) and 'OK' or 'WRONG'))
+
+-- Tyres: icon, letter and off in all three windows
+local tyres = {}
+for _, r in ipairs(cls.rows) do tyres[#tyres + 1] = tostring(r.tyre) end
+settings.towerAutoSize, settings.relAutoSize = true, true
+for _, mode in ipairs({ 'icon', 'letter', 'off' }) do
+  settings.clsTyres, settings.towerTyres, settings.relTyres = mode, mode, mode
+  RINGS, LETTERS = 0, 0
+  CURSOR = vec2(8, 32); script.windowMain(0.1)
+  CURSOR = vec2(8, 32); script.windowTower(0.1)
+  CURSOR = vec2(8, 32); script.windowRelative(0.1)
+  print(string.format('tyres %-6s: %d rings drawn, tower size %s, relative size %s', mode, RINGS,
+    tostring(SIZES.tower), tostring(SIZES.relative)))
+end
+print('tyres of the cars: ' .. table.concat(tyres, ' '))

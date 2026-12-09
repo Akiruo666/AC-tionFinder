@@ -111,13 +111,17 @@ local settings = {
   relFont = 14,          -- font size of the relative window
   relAutoSize = true,    -- the relative window takes the size of its content
   relClickFollow = true, -- a click on a row of the relative window follows that car
+  -- tyre compound per car: 'icon' (coloured ring with the letter), 'letter' or 'off'
+  clsTyres = 'icon',     -- main window
+  towerTyres = 'icon',
+  relTyres = 'icon',
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
   'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
   'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
-  'relClickFollow' }
+  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -402,6 +406,21 @@ local function fileSpeedKmh(index)
   return d / lapData.sampleS * 3.6
 end
 
+-- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
+local function tyreShortName(index)
+  if not hasFunction(ac, 'getTyresName') then return nil end
+  local ok, name = pcall(ac.getTyresName, index, -1)
+  if ok and type(name) == 'string' and name ~= '' then return name end
+  return nil
+end
+
+local function tyreLongName(index)
+  if not hasFunction(ac, 'getTyresLongName') then return nil end
+  local ok, name = pcall(ac.getTyresLongName, index, -1, true)
+  if ok and type(name) == 'string' and name ~= '' then return name end
+  return nil
+end
+
 local cls = { rows = {}, timeRows = {}, lengthM = 0, updated = -1 }
 
 local function updateClassification()
@@ -457,6 +476,8 @@ local function updateClassification()
         bestMs = best > 0 and best or nil,
         lastMs = prev > 0 and prev or nil,
         lapCount = field(car, 'lapCount') or 0,
+        tyre = tyreShortName(i),
+        tyreLong = tyreLongName(i),
       }
       rows[#rows + 1] = row
     end
@@ -901,6 +922,82 @@ end
 
 -------------------------------------------------------------------------------- UI
 
+-- Tyre compound colours (F1 style); other compounds grey.
+local TYRE_COLOURS = {
+  S = hex('#e53935'), SOFT = hex('#e53935'),
+  M = hex('#fdd835'), MEDIUM = hex('#fdd835'),
+  H = hex('#f5f5f5'), HARD = hex('#f5f5f5'),
+  SS = hex('#ab47bc'), US = hex('#ec407a'), HS = hex('#ec407a'),
+  I = hex('#43a047'), INT = hex('#43a047'),
+  W = hex('#1e88e5'), WET = hex('#1e88e5'), R = hex('#1e88e5'),
+}
+local TYRE_OTHER = hex('#9e9e9e')
+local TYRE_DISC = rgbm(0.08, 0.08, 0.08, 1)
+
+local function tyreColour(short)
+  return short and TYRE_COLOURS[short:upper()] or TYRE_OTHER
+end
+
+-- Letters shown for a compound: the short name, at most 2 characters.
+local function tyreLetters(short)
+  if not short then return '?' end
+  return short:sub(1, 2)
+end
+
+local function drawLetters(text, x, y, size, colour)
+  if hasFunction(ui, 'dwriteDrawText') and size then
+    ui.dwriteDrawText(text, size, vec2(x, y), colour)
+  else
+    ui.drawText(text, vec2(x, y), colour)
+  end
+end
+
+local function lettersWidth(text, size)
+  if hasFunction(ui, 'measureDWriteText') and size then
+    local ok, v = pcall(ui.measureDWriteText, text, size)
+    if ok and v then return v.x, v.y end
+  end
+  local v = ui.measureText(text)
+  return v.x, v.y
+end
+
+-- Draws the tyre of a row in the box (x, y, w, h): a dark disc with a ring in the compound
+-- colour and the letter in it ('icon'), or the letter in the compound colour ('letter').
+-- `size` is the DirectWrite font size, or nil for the normal UI font.
+local function drawTyre(mode, short, x, y, w, h, size)
+  if mode == 'off' then return end
+  local colour = tyreColour(short)
+  local letters = tyreLetters(short)
+  if mode == 'icon' then
+    local r = math.floor(math.min(w, h) / 2) - 1
+    local c = vec2(x + w / 2, y + h / 2)
+    ui.drawCircleFilled(c, r, TYRE_DISC, 20)
+    ui.drawCircle(c, r - 1, colour, 20, math.max(2, r * 0.28))
+    local ls = size and math.max(6, math.floor(r * (#letters > 1 and 0.85 or 1.05))) or nil
+    local tw, th = lettersWidth(letters, ls)
+    drawLetters(letters, c.x - tw / 2, c.y - th / 2, ls, colour)
+  else
+    local tw, th = lettersWidth(letters, size)
+    drawLetters(letters, x + (w - tw) / 2, y + (h - th) / 2, size, colour)
+  end
+end
+
+-- Width of the tyre column for a mode at a row height / font size.
+local function tyreColumnW(mode, h, size)
+  if mode == 'icon' then return h - 2 + 6 end
+  if mode == 'letter' then return lettersWidth('SS', size) + 10 end
+  return 0
+end
+
+-- Menu items to choose how the tyre is shown.
+local function tyreSetting(key)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Tyres', DIM)
+  if ui.menuItem('Tyre icon', settings[key] == 'icon', keep) then setSetting(key, 'icon') end
+  if ui.menuItem('Tyre letter', settings[key] == 'letter', keep) then setSetting(key, 'letter') end
+  if ui.menuItem('No tyres', settings[key] == 'off', keep) then setSetting(key, 'off') end
+end
+
 local function statusLine()
   if replayActive() then
     local t, d = replayTime(), replayDuration()
@@ -940,7 +1037,8 @@ local TIME_COLUMNS = {
   { title = 'To P1', x = 415 },
   { title = 'Last lap', x = 495 },
   { title = 'Laps', x = 580 },
-  { title = '', x = 625 },
+  { title = 'Tyre', x = 625, tyre = true },
+  { title = '', x = 670 },
 }
 
 local function timeRowCells(row)
@@ -952,6 +1050,7 @@ local function timeRowCells(row)
     row.timePos == 1 and '' or fmtLapDelta(row.bestLeaderMs),
     fmtLapTime(row.lastMs),
     tostring(row.lapCount),
+    '',
     row.pit and 'PIT' or '',
   }
 end
@@ -964,7 +1063,8 @@ local COLUMNS = {
   { title = 'Distance', x = 370 },
   { title = 'To leader', x = 440 },
   { title = 'Speed', x = 530 },
-  { title = '', x = 600 },
+  { title = 'Tyre', x = 600, tyre = true },
+  { title = '', x = 645 },
 }
 
 local function rowCells(row)
@@ -984,6 +1084,7 @@ local function rowCells(row)
     dist,
     leader,
     string.format('%.0f km/h', row.speedKmh),
+    '',
     row.pit and 'PIT' or '',
   }
 end
@@ -1023,6 +1124,14 @@ local function drawClassification()
   if ui.radioButton('Names', not settings.towerInitials) then setSetting('towerInitials', false) end
   ui.sameLine()
   if ui.radioButton('Initials', settings.towerInitials) then setSetting('towerInitials', true) end
+  ui.sameLine(0, 30)
+  ui.textColored('Tyres:', DIM)
+  ui.sameLine()
+  if ui.radioButton('Icon##clsTyres', settings.clsTyres == 'icon') then setSetting('clsTyres', 'icon') end
+  ui.sameLine()
+  if ui.radioButton('Letter##clsTyres', settings.clsTyres == 'letter') then setSetting('clsTyres', 'letter') end
+  ui.sameLine()
+  if ui.radioButton('Off##clsTyres', settings.clsTyres == 'off') then setSetting('clsTyres', 'off') end
   ui.textColored('Click a row to follow that car. The tower is a separate window in the app bar.', DIM)
   if byTimes and replayActive() then
     ui.textColored('In replays the game often has no lap times for online cars.', DIM)
@@ -1033,8 +1142,10 @@ local function drawClassification()
   local cellsOf = byTimes and timeRowCells or rowCells
   local start = ui.getCursor()
   for _, c in ipairs(columns) do
-    ui.setCursor(vec2(start.x + c.x, start.y))
-    ui.textColored(c.title, DIM)
+    if not (c.tyre and settings.clsTyres == 'off') then
+      ui.setCursor(vec2(start.x + c.x, start.y))
+      ui.textColored(c.title, DIM)
+    end
   end
   ui.separator()
 
@@ -1049,16 +1160,20 @@ local function drawClassification()
       local cells = cellsOf(row)
       local colour = level and DARK_TEXT or WHITE
       for k, c in ipairs(columns) do
-        ui.setCursor(vec2(p.x + c.x, p.y))
-        local text = cells[k]
-        if k == 1 and row.index == focused then text = '> ' .. text end
-        ui.textColored(text, colour)
+        if c.tyre then
+          drawTyre(settings.clsTyres, row.tyre, p.x + c.x, p.y, ui.measureText('Tyre').x, h, nil)
+        else
+          ui.setCursor(vec2(p.x + c.x, p.y))
+          local text = cells[k]
+          if k == 1 and row.index == focused then text = '> ' .. text end
+          ui.textColored(text, colour)
+        end
       end
       ui.setCursor(p)
       if ui.invisibleButton('##row' .. row.index, vec2(width, h)) then focusCar(row.index) end
       if ui.itemHovered() then
         ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
-        ui.setTooltip('Follow ' .. row.name)
+        ui.setTooltip('Follow ' .. row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or ''))
       end
       if row.index == focused then
         ui.drawRect(p, vec2(p.x + width, p.y + h), level and level.strong or DIM)
@@ -1469,6 +1584,8 @@ local function towerMenu()
   for _, e in ipairs(TOWER_EXTRAS) do
     if ui.menuItem(e.label, settings[e.key], keep) then setSetting(e.key, not settings[e.key]) end
   end
+  ui.separator()
+  tyreSetting('towerTyres')
 end
 
 -- Settings of the tower, opened by the gear icon in its title bar (or a right click).
@@ -1497,6 +1614,8 @@ local function drawTower(dt)
   local nameX = ix + icon + 6
   local gapW = math.max(textW('+1 LAPS', fs), textW('Interval', fs)) + 12
   local tagW = textW('PIT', fs) + 8
+  local tyreMode = settings.towerTyres
+  local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
 
   local function labelOf(row)
     local meta = tower.meta[row.index] or {}
@@ -1518,7 +1637,7 @@ local function drawTower(dt)
     if settings[e.key] then
       local w = math.max(textW(e.sample, fs), textW(e.title, fs)) + 14
       -- (without auto size only the columns that fit: the interval and a short name first)
-      if auto or nameX + nameW + 8 + gapW + extrasW + w <= width then
+      if auto or nameX + nameW + 8 + tyreW + gapW + extrasW + w <= width then
         extras[#extras + 1] = { def = e, w = w }
         extrasW = extrasW + w
       end
@@ -1527,7 +1646,7 @@ local function drawTower(dt)
   local left, right = nil, nil
   if settings.towerHeader then left, right = towerHeader(rows) end
   if auto then
-    width = nameX + nameW + 8 + gapW + extrasW
+    width = nameX + nameW + 8 + tyreW + gapW + extrasW
     if left or right then
       width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + 30)
     end
@@ -1587,7 +1706,10 @@ local function drawTower(dt)
     end
 
     local gap = towerGap(row)
-    local nameEnd = p.x + gapRight - gapW
+    local nameEnd = p.x + gapRight - gapW - tyreW
+    if tyreW > 0 then
+      drawTyre(tyreMode, row.tyre, nameEnd + 3, p.y + 3, tyreW - 6, h - 6, DWRITE and fs or nil)
+    end
     if row.pit and gap ~= 'PIT' then
       -- small PIT tag between the name and the interval
       nameEnd = nameEnd - tagW
@@ -1610,7 +1732,8 @@ local function drawTower(dt)
     if ui.invisibleButton('##tower' .. row.index, vec2(width, h)) then focusCar(row.index) end
     if ui.itemHovered() then
       ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
-      ui.setTooltip(row.name .. '\nClick: follow this car. Gear icon or right click: settings.')
+      ui.setTooltip(row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or '')
+        .. '\nClick: follow this car. Gear icon or right click: settings.')
     end
     if row.index == focused then
       ui.drawRect(p, vec2(p.x + width, p.y + h), (level and not leader) and level.strong or WHITE, 0, nil, 2)
@@ -1735,6 +1858,8 @@ local function relativeMenu()
   if ui.menuItem('All cars', settings.relCloseColours == 'all', keep) then setSetting('relCloseColours', 'all') end
   if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
   ui.separator()
+  tyreSetting('relTyres')
+  ui.separator()
   fontSetting('relFont')
   autoSizeSetting('relAutoSize')
   ui.separator()
@@ -1784,6 +1909,8 @@ local function drawRelative(dt)
     local posW = settings.relPosition and textW('P88', fs) + 8 or 0
     local iconW = settings.relIcon and icon + 5 or 0
     local nameX = REL_BAR_W + 4 + posW + iconW
+    local tyreMode = settings.relTyres
+    local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
 
     local function labelOf(r, isMe)
       local meta = tower.meta[r.index] or {}
@@ -1794,7 +1921,7 @@ local function drawRelative(dt)
     if auto then
       local nameW = textW('WWW', fs)
       for _, e in ipairs(list) do nameW = math.max(nameW, textW(labelOf(e.row, e.me), fs)) end
-      width = nameX + nameW + 10 + timeW + distW
+      width = nameX + nameW + 10 + tyreW + timeW + distW
     end
 
     for _, e in ipairs(list) do
@@ -1849,10 +1976,13 @@ local function drawRelative(dt)
         end
         x = x + iconW
       end
-      local right = p.x + width - timeW - distW
+      local right = p.x + width - timeW - distW - tyreW
       ui.pushClipRect(vec2(x, p.y), vec2(right, p.y + h))
       textAt(labelOf(r, e.me), x, ty, nameColour, fs)
       ui.popClipRect()
+      if tyreW > 0 then
+        drawTyre(tyreMode, r.tyre, right + 3, p.y + 3, tyreW - 6, h - 6, DWRITE and fs or nil)
+      end
 
       if not e.me then
         local sign = e.ds >= 0 and '+' or '-'
@@ -1873,6 +2003,7 @@ local function drawRelative(dt)
         local lapText = (e.laps or 0) == 0 and 'same lap'
           or string.format('%+d lap%s', e.laps, math.abs(e.laps) == 1 and '' or 's')
         ui.setTooltip(r.name .. (e.me and '' or (' (' .. lapText .. ')'))
+          .. (r.tyreLong and ('\nTyres: ' .. r.tyreLong) or '')
           .. (settings.relClickFollow and '\nClick: follow this car.' or '')
           .. '\nGear icon or right click: settings.')
       end
