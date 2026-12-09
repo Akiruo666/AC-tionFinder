@@ -30,7 +30,7 @@ open *AC-tionFinder* from the app bar on the right.
   on TV: lap and race time on top, then position, the skin's livery icon, the name and the gap to
   the car ahead, coloured when cars are close; the leader in blue. Right click on the tower:
   full names or initials, and extra columns (gap to the leader, distance, lap, last and best lap,
-  speed, car number). Click a row to follow that car. It hides itself while CSP makes a
+  speed, car number) and the tyre compound (icon, letter or off). Click a row to follow that car. It hides itself while CSP makes a
   screenshot (photo mode). A car that teleports back to the pits keeps its place (shown as PIT)
   instead of jumping to the top.
 - **Relative** (separate window *AC-tionFinder Relative*): the cars around the followed car as

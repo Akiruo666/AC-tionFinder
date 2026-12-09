@@ -588,3 +588,12 @@ Tested by the user in an online race. New setting *Click a name to follow that c
 (`relClickFollow`, default on): off, a click in the relative window does nothing, so no car is
 followed by accident while driving. The rows stay invisible buttons, so a click does not
 drag the window either.
+
+### 11.13 Tyre compound column (version 0.15)
+
+For endurance races: the tyre compound of every car, in all three windows (main window,
+tower, relative), each with its own setting: icon (dark disc with a ring in the compound colour
+and the short name in it, F1 style), letter (the short name in the compound colour) or off.
+Data: `ac.getTyresName(i, -1)` (short name of the current set) and `ac.getTyresLongName(i, -1)`
+(in the row tooltip). Colours: S red, M yellow, H white, SS purple, US/HS pink, I green,
+W blue, other compounds grey. Whether replays keep the compound of online cars is not known yet.
