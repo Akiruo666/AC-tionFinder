@@ -55,6 +55,7 @@ luajit tests/smoke_app.lua <file.acreplay>
 luajit tests/live_sessions.lua
 luajit tests/test_names.lua
 luajit tests/test_unwrap.lua
+luajit tests/test_timing.lua
 ```
 
 The first two print the same car list (Lua reader against the Python reader of AC Overtake

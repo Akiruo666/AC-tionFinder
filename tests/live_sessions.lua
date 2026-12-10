@@ -123,6 +123,33 @@ check('race, 5 minutes (lap count 0.3 s late)')
 for _ = 1, 6000 do drive(speeds, 3) end
 check('race, 15 minutes')
 
+-- Timing gaps: the car ahead drives at a known constant speed, so how long ago it was at the
+-- spot of the car behind is (progress difference) / (its speed per second).
+local settingsT = upvalue(upvalue(script.windowRelative, 'draw'), 'relativeCars')
+settingsT = upvalue(settingsT, 'settings')
+local function checkGaps(label, method)
+  settingsT.gapMethod = method
+  drive(speeds, 3)
+  local worst, timed, n = 0, 0, 0
+  for k = 2, #cls.rows do
+    local r, a = cls.rows[k], cls.rows[k - 1]
+    if not r.aheadLaps and r.aheadS and not frozen[r.index] and not frozen[a.index] then
+      local expected = (truth[a.index] - truth[r.index]) / (speeds[a.index] * 10)
+      worst = math.max(worst, math.abs(r.aheadS - expected))
+      n = n + 1
+      if r.aheadTimed then timed = timed + 1 end
+    end
+  end
+  print(string.format('%-45s %d gaps, %d timed, worst error %.3f s', label, n, timed, worst))
+  return worst, timed, n
+end
+local wT, tT, nT = checkGaps('gaps with the timing method', 'timing')
+local wE = checkGaps('gaps with the estimate (for comparison)', 'estimate')
+settingsT.gapMethod = 'timing'
+local gapsOk = nT > 0 and tT == nT and wT < 0.02
+print(string.format('%-45s %s', 'timing gaps exact', gapsOk and 'OK' or 'WRONG'))
+if not gapsOk then failures = failures + 1 end
+
 -- A car in the middle of the field is sent back to the pits: its pit box is just
 -- before the line (spline 0.97), so laps + spline would put it on top.
 local function rowOf(index)

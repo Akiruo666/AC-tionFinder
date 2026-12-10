@@ -204,3 +204,27 @@ for _, mode in ipairs({ 'icon', 'letter', 'off' }) do
     tostring(SIZES.tower), tostring(SIZES.relative)))
 end
 print('tyres of the cars: ' .. table.concat(tyres, ' '))
+
+-- Timing gaps in a replay come from the replay file (also right after a jump)
+settings.gapMethod = 'timing'
+sim.replayCurrentFrame = 4000
+-- the game's spline positions as in the replay file at this moment (the fake cars above move
+-- on their own, which does not match the file)
+local lapData = upvalue(upvalue(script.update, 'runLapJob'), 'lapData')
+for i = 0, 5 do
+  local p = lapData.progress[i]
+  if p then cars[i].splinePosition = p[math.floor(4000 / 3)] % 1; cars[i].speedKmh = 150 end
+end
+local t0 = os.clock(); while os.clock() - t0 < 0.105 do end
+script.update(0)
+local timed, n, list = 0, 0, {}
+for k = 2, #cls.rows do
+  local r = cls.rows[k]
+  if not r.aheadLaps then
+    n = n + 1
+    if r.aheadTimed then timed = timed + 1 end
+    list[#list + 1] = string.format('%.2f', r.aheadS or -1)
+  end
+end
+print(string.format('replay timing gaps from the file: %d of %d (%s): %s', timed, n, table.concat(list, ' '),
+  (n > 0 and timed == n) and 'OK' or 'WRONG'))
