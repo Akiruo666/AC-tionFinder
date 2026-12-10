@@ -18,6 +18,8 @@ local okReplayFile, ReplayFile = pcall(require, 'src/replayfile')
 if not okReplayFile then ReplayFile = nil end
 local okNames, Names = pcall(require, 'src/names')
 if not okNames then Names = nil end
+local okTiming, Timing = pcall(require, 'src/timing')
+if not okTiming then Timing = nil end
 
 -------------------------------------------------------------------------------- helpers
 
@@ -115,13 +117,16 @@ local settings = {
   clsTyres = 'icon',     -- main window
   towerTyres = 'icon',
   relTyres = 'icon',
+  -- time gaps: 'timing' (how long ago the car ahead was at this spot) or 'estimate'
+  -- (distance / speed of the car behind, the method up to version 0.15)
+  gapMethod = 'timing',
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
   'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
   'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
-  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres' }
+  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -264,10 +269,17 @@ local pitHold = {}         -- car index -> progress kept while back in the pits
 local lastPos = {}         -- car index -> { x, y, z } at the last update
 local TELEPORT_M = 80      -- more than this between two updates (0.1 s) is a teleport
 
+-- Live history of every car's progress for the timing gaps (src/timing.lua): about
+-- 200 s at 10 updates a second. The clock is the simulation time (stops when paused,
+-- follows replay slow motion).
+local history = {}         -- car index -> ring buffer
+local simClock = 0
+
 local function resetTracking()
   tracking = {}
   lastTrackFrame = nil
   lastOnTrack, pitHold, lastPos = {}, {}, {}
+  history = {}
 end
 
 local function markTeleport(index)
@@ -300,6 +312,7 @@ listen('onCarJumped', -1, carTeleported)
 local function newDriver(index)
   if type(index) ~= 'number' then return end
   tracking[index], lastOnTrack[index], pitHold[index], lastPos[index] = nil, nil, nil, nil
+  history[index] = nil
 end
 listen('onClientConnected', newDriver)
 listen('onClientDisconnected', newDriver)
@@ -406,6 +419,42 @@ local function fileSpeedKmh(index)
   return d / lapData.sampleS * 3.6
 end
 
+-- The replay file has the progress of every car: then the timing gaps come from it (exact,
+-- also right after a jump); otherwise from the live history.
+local function fileTiming()
+  return Timing ~= nil and lapData.state == 'ready' and replayActive() and lapData.sampleS ~= nil
+end
+
+-- How long ago the car of `aheadRow` was at progress `target` (laps + fraction), or nil
+-- when the history does not go back that far.
+local function secondsSince(aheadRow, target)
+  if not Timing or target == nil or target ~= target then return nil end
+  if fileTiming() then
+    local prog = lapData.progress[aheadRow.index]
+    local frame = field(sim, 'replayCurrentFrame')
+    if not prog or type(frame) ~= 'number' then return nil end
+    local kNow = frame / lapData.step
+    local t = Timing.timeAtArray(prog, lapData.count, lapData.sampleS, kNow, target)
+    return t and kNow * lapData.sampleS - t or nil
+  end
+  local h = history[aheadRow.index]
+  if not h then return nil end
+  local t = Timing.timeAt(h, target)
+  local now = Timing.latest(h)
+  return (t and now) and now - t or nil
+end
+
+-- Time gap between a car behind and a car ahead that is `dp` laps of progress further:
+-- with the timing method how long ago the car ahead was where the car behind is now,
+-- otherwise (or when that is not known yet) the estimate distance / speed.
+local function gapSeconds(dp, behindRow, aheadRow, lengthM)
+  if settings.gapMethod == 'timing' and aheadRow.tprog then
+    local g = secondsSince(aheadRow, aheadRow.tprog - dp)
+    if g and g >= 0 then return g, true end
+  end
+  return estimateSeconds(dp, behindRow, lengthM, aheadRow), false
+end
+
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
 local function tyreShortName(index)
   if not hasFunction(ac, 'getTyresName') then return nil end
@@ -487,6 +536,22 @@ local function updateClassification()
     return a.index < b.index
   end)
 
+  -- progress used for the timing gaps: from the replay file when there is one, otherwise
+  -- the live progress, which is also kept in the history
+  local useFile = fileTiming()
+  for _, row in ipairs(rows) do
+    if useFile then
+      row.tprog = fileProgress(row.index)
+    else
+      row.tprog = row.progress
+      if Timing then
+        local h = history[row.index]
+        if not h then h = Timing.newHistory(2048); history[row.index] = h end
+        Timing.push(h, simClock, row.progress)
+      end
+    end
+  end
+
   local leader = rows[1]
   for k, row in ipairs(rows) do
     row.pos = k
@@ -498,13 +563,16 @@ local function updateClassification()
         row.aheadLaps = math.floor(dp)
       else
         row.aheadM = lengthM > 0 and dp * lengthM or nil
-        row.aheadS = estimateSeconds(dp, row, lengthM, ahead)
+        -- (side by side the car behind can be a little ahead in the file: then the gap is 0)
+        local dpT = useFile and math.max(0, (ahead.tprog or 0) - (row.tprog or 0)) or dp
+        row.aheadS, row.aheadTimed = gapSeconds(dpT, row, ahead, lengthM)
       end
       local dl = leader.progress - row.progress
       if dl >= 1 then
         row.leaderLaps = math.floor(dl)
       else
-        row.leaderS = estimateSeconds(dl, row, lengthM, leader)
+        row.leaderS = gapSeconds(useFile and math.max(0, (leader.tprog or 0) - (row.tprog or 0)) or dl, row, leader,
+          lengthM)
       end
       row.level = (not row.aheadLaps) and gapLevel(row.aheadS, row.aheadM) or nil
     end
@@ -897,6 +965,7 @@ end
 local wasReplay = false
 
 function script.update(dt)
+  simClock = simClock + (field(sim, 'dt') or dt or 0)
   checkSession()
   local replay = replayActive()
   if replay ~= wasReplay then
@@ -987,6 +1056,18 @@ local function tyreColumnW(mode, h, size)
   if mode == 'icon' then return h - 2 + 6 end
   if mode == 'letter' then return lettersWidth('SS', size) + 10 end
   return 0
+end
+
+-- Menu items to choose the time gap method (one setting for all windows).
+local function gapMethodSetting()
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Time gaps', DIM)
+  if ui.menuItem('Timing (how long ago the car ahead was here)', settings.gapMethod == 'timing', keep) then
+    setSetting('gapMethod', 'timing')
+  end
+  if ui.menuItem('Estimate (distance / speed, as before)', settings.gapMethod == 'estimate', keep) then
+    setSetting('gapMethod', 'estimate')
+  end
 end
 
 -- Menu items to choose how the tyre is shown.
@@ -1090,7 +1171,22 @@ local function rowCells(row)
 end
 
 local function drawClassification()
-  ui.textColored('Estimated gaps (from the spline position): exact gaps come with the replay analysis.', DIM)
+  ui.textColored('Time gaps:', DIM)
+  ui.sameLine()
+  if ui.radioButton('Timing##gap', settings.gapMethod == 'timing') then setSetting('gapMethod', 'timing') end
+  if ui.itemHovered() then
+    ui.setTooltip('How long ago the car ahead was at the spot where this car is now (like race timing).\n'
+      .. 'In replays from the replay file; live from the last minutes of driving.')
+  end
+  ui.sameLine()
+  if ui.radioButton('Estimate##gap', settings.gapMethod == 'estimate') then setSetting('gapMethod', 'estimate') end
+  if ui.itemHovered() then ui.setTooltip('Distance / speed of the car behind (the method up to version 0.15).') end
+  ui.sameLine(0, 20)
+  if settings.gapMethod == 'timing' then
+    ui.textColored(fileTiming() and '(from the replay file)' or '(live history; estimate until it is long enough)', DIM)
+  else
+    ui.textColored('(estimate)', DIM)
+  end
   if replayActive() then
     if lapData.state == 'ready' then
       ui.textColored(lapData.message, DIM)
@@ -1586,6 +1682,8 @@ local function towerMenu()
   end
   ui.separator()
   tyreSetting('towerTyres')
+  ui.separator()
+  gapMethodSetting()
 end
 
 -- Settings of the tower, opened by the gear icon in its title bar (or a right click).
@@ -1785,10 +1883,10 @@ local function relativeCars()
       local e = { row = r, ds = ds, laps = laps, metres = L > 0 and ds * L or nil }
       -- time for the car behind to reach the spot of the car ahead
       if ds >= 0 then
-        e.seconds = estimateSeconds(ds, me, L, r)
+        e.seconds = gapSeconds(ds, me, r, L)
         ahead[#ahead + 1] = e
       else
-        e.seconds = estimateSeconds(-ds, r, L, me)
+        e.seconds = gapSeconds(-ds, r, me, L)
         behind[#behind + 1] = e
       end
     end
@@ -1800,13 +1898,13 @@ local function relativeCars()
     local nearer = k == 1 and { row = me, ds = 0 } or ahead[k - 1]
     local d = e.ds - nearer.ds
     e.nextMetres = L > 0 and d * L or nil
-    e.nextSeconds = estimateSeconds(d, nearer.row, L, e.row)
+    e.nextSeconds = gapSeconds(d, nearer.row, e.row, L)
   end
   for k, e in ipairs(behind) do
     local nearer = k == 1 and { row = me, ds = 0 } or behind[k - 1]
     local d = nearer.ds - e.ds
     e.nextMetres = L > 0 and -d * L or nil
-    e.nextSeconds = estimateSeconds(d, e.row, L, nearer.row)
+    e.nextSeconds = gapSeconds(d, e.row, nearer.row, L)
   end
   return ahead, behind, me
 end
@@ -1857,6 +1955,8 @@ local function relativeMenu()
   if ui.itemHovered() then ui.setTooltip('Yellow/orange/red only for the car right ahead and right behind, by its gap to the followed car.') end
   if ui.menuItem('All cars', settings.relCloseColours == 'all', keep) then setSetting('relCloseColours', 'all') end
   if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
+  ui.separator()
+  gapMethodSetting()
   ui.separator()
   tyreSetting('relTyres')
   ui.separator()

@@ -597,3 +597,26 @@ and the short name in it, F1 style), letter (the short name in the compound colo
 Data: `ac.getTyresName(i, -1)` (short name of the current set) and `ac.getTyresLongName(i, -1)`
 (in the row tooltip). Colours: S red, M yellow, H white, SS purple, US/HS pink, I green,
 W blue, other compounds grey. Whether replays keep the compound of online cars is not known yet.
+
+### 11.14 Timing gaps (version 0.16)
+
+The user saw that our gaps differ from AC's realtime app. The estimate (distance / current
+speed of the car behind) jumps in braking zones. New default, setting *Time gaps: Timing /
+Estimate* (`gapMethod`) in the main window and both gear menus, so the old method is one click
+away:
+- **Timing** (`src/timing.lua`): how long ago the car ahead was at the progress (laps +
+  fraction) where the car behind is now. In replays from the progress arrays of the replay file
+  (exact, also right after a jump); live from a ring buffer per car of (simulation time,
+  progress), 2048 samples at 10 Hz ≈ 200 s, cleared on a new session or a replay jump. When the
+  history does not go back far enough, the estimate is used.
+- The clock for the live history is the simulation time (`sim.dt` summed): it stops while
+  paused and follows replay slow motion.
+- In the relative window the target is `progress(car ahead on track) − track distance`, so it
+  works across laps as well.
+- Side by side the car behind can be a little ahead in the file: then the gap is 0.
+
+Checked: `tests/test_timing.lua` (a car exactly 1.5 s behind on a varying speed profile:
+1.500 s from the history and from a file array; a lap behind: 90.000 s);
+`tests/live_sessions.lua` (11 gaps exact, worst error 0.000 s); on the test replay at frame
+4000 the five gaps match the Windows program's 3D path matching within 0.03 s
+(0.916/0.912, 1.057/1.034, 1.535/1.547, 1.899/1.888, 1.010/0.983).
