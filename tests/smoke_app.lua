@@ -228,3 +228,22 @@ for k = 2, #cls.rows do
 end
 print(string.format('replay timing gaps from the file: %d of %d (%s): %s', timed, n, table.concat(list, ' '),
   (n > 0 and timed == n) and 'OK' or 'WRONG'))
+
+-- Relative window: between two classification updates the replay frame moves on, but the
+-- gaps must stay the same (they flickered by a frame in version 0.16)
+local relativeCars = upvalue(upvalue(script.windowRelative, 'draw'), 'relativeCars')
+local function gapsNow()
+  local a, b = relativeCars()
+  local out = {}
+  for _, list in ipairs({ a or {}, b or {} }) do
+    for _, e in ipairs(list) do out[#out + 1] = string.format('%.3f', e.seconds or -99) end
+  end
+  return table.concat(out, ' ')
+end
+local before = gapsNow()
+for _ = 1, 3 do
+  sim.replayCurrentFrame = sim.replayCurrentFrame + 1
+  script.update(0.016)                         -- no classification update within 0.1 s
+end
+local after = gapsNow()
+print(string.format('relative gaps between updates: %s -> %s: %s', before, after, before == after and 'OK' or 'WRONG'))
