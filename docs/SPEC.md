@@ -620,3 +620,14 @@ Checked: `tests/test_timing.lua` (a car exactly 1.5 s behind on a varying speed 
 `tests/live_sessions.lua` (11 gaps exact, worst error 0.000 s); on the test replay at frame
 4000 the five gaps match the Windows program's 3D path matching within 0.03 s
 (0.916/0.912, 1.057/1.034, 1.535/1.547, 1.899/1.888, 1.010/0.983).
+
+### 11.15 Flicker in the relative window fixed (version 0.17)
+
+Seen by the user in a replay (video): the gaps in the relative window changed every screen
+frame by ±0.03 s (one replay frame), the tower and main window did not. Cause: the relative
+window recomputed its gaps every screen frame with the current replay frame, while the
+progress values of the rows are updated 10 times a second, so the gap crept a frame further
+every screen frame and jumped back at every update. Now the timing uses the replay frame of
+the last classification update (`timingFrame`), and the relative window computes its list
+once per update (`relativeCars` caches by update, followed car, pit setting and gap method).
+Test: `tests/smoke_app.lua` (gaps unchanged between updates; 0.16 gave 1.518 → 1.608).

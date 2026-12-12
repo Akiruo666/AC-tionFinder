@@ -427,11 +427,16 @@ end
 
 -- How long ago the car of `aheadRow` was at progress `target` (laps + fraction), or nil
 -- when the history does not go back that far.
+-- The replay frame of the last classification update: the progress values of the rows
+-- belong to that moment, so the timing must use it too (with the current frame the gaps
+-- crept a frame further every screen frame and jumped back at every update: flicker).
+local timingFrame = nil
+
 local function secondsSince(aheadRow, target)
   if not Timing or target == nil or target ~= target then return nil end
   if fileTiming() then
     local prog = lapData.progress[aheadRow.index]
-    local frame = field(sim, 'replayCurrentFrame')
+    local frame = timingFrame or field(sim, 'replayCurrentFrame')
     if not prog or type(frame) ~= 'number' then return nil end
     local kNow = frame / lapData.step
     local t = Timing.timeAtArray(prog, lapData.count, lapData.sampleS, kNow, target)
@@ -539,6 +544,7 @@ local function updateClassification()
   -- progress used for the timing gaps: from the replay file when there is one, otherwise
   -- the live progress, which is also kept in the history
   local useFile = fileTiming()
+  timingFrame = field(sim, 'replayCurrentFrame')
   for _, row in ipairs(rows) do
     if useFile then
       row.tprog = fileProgress(row.index)
@@ -1867,9 +1873,12 @@ local LAP_UP = { dark = hex('#69f0ae'), light = hex('#1b5e20'), bar = hex('#00c8
 local REL_BAR_W = 4
 
 -- Returns ahead (nearest first), behind (nearest first) and the followed row.
-local function relativeCars()
+-- Computed once per classification update (10 times a second), like the other windows,
+-- not every screen frame.
+local relCache = {}
+
+local function computeRelativeCars(focused)
   local rows = cls.rows
-  local focused = focusedCar()
   local me = nil
   for _, r in ipairs(rows) do if r.index == focused then me = r break end end
   if not me then return nil end
@@ -1906,6 +1915,18 @@ local function relativeCars()
     e.nextMetres = L > 0 and -d * L or nil
     e.nextSeconds = gapSeconds(d, e.row, nearer.row, L)
   end
+  return ahead, behind, me
+end
+
+local function relativeCars()
+  local focused = focusedCar()
+  if relCache.stamp == cls.updated and relCache.focused == focused and relCache.hidePit == settings.relHidePit
+      and relCache.method == settings.gapMethod then
+    return relCache.ahead, relCache.behind, relCache.me
+  end
+  local ahead, behind, me = computeRelativeCars(focused)
+  relCache = { stamp = cls.updated, focused = focused, hidePit = settings.relHidePit, method = settings.gapMethod,
+    ahead = ahead, behind = behind, me = me }
   return ahead, behind, me
 end
 
