@@ -653,3 +653,14 @@ For endurance races, in all three windows, each with its own setting:
 Tests: `tests/live_sessions.lua` (11 trends agree with which car is faster; a pit stop is
 counted and resets the tyre laps from 7 to 0); `tests/smoke_app.lua` (all options on in all
 windows on the test replay, arrows drawn).
+
+### 11.17 Sector change shown for a few seconds (version 0.19)
+
+Like pTracker and TV graphics: when a sector line is crossed, the gap is replaced for a few
+seconds by the change since the previous sector line (`+0.23` / `-0.23`, the same sign as the
+arrow), bright green (good for the driver) or red (bad) on a dark pill; then the normal gap
+returns. Changes under 0.05 s are not shown. Relative window: on by default (`relSectorFlash`,
+in place of the time, or of the distance when the time is off); tower: off by default
+(`towerSectorFlash`, a full field flashes often). Duration per window 1–10 s, default 3
+(`relFlashS`, `towerFlashS`), in the gear menus. Main window: only the tooltip. The moment is
+the wall clock when the sector line was crossed.

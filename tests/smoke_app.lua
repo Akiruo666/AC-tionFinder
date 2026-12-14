@@ -276,3 +276,33 @@ for _, r in ipairs(cls.rows) do
 end
 print(string.format('trends on %d rows, %d arrows drawn, stops/tyre laps %s: %s', withTrend, TRIANGLES,
   table.concat(info, ' '), (withTrend > 0 and TRIANGLES > 0) and 'OK' or 'WRONG'))
+
+-- Sector change flash: right after a sector line the change replaces the gap, and it is
+-- gone after the chosen number of seconds
+settings.towerSectorFlash, settings.towerFlashS = true, 3
+settings.relSectorFlash, settings.relFlashS = true, 3
+local pills = 0
+ui.drawRectFilled = function(p1, p2, c, rounding) if rounding == 3 then pills = pills + 1 end end
+local function flashesNow()                       -- counts the dark pills behind a flash
+  pills = 0
+  CURSOR = vec2(8, 32); script.windowTower(0.1)
+  CURSOR = vec2(8, 32); script.windowRelative(0.1)
+  return pills
+end
+-- drive until some car has just crossed a sector line with a trend
+local found = 0
+for _ = 1, 400 do
+  sim.replayCurrentFrame = sim.replayCurrentFrame + 3
+  for i = 0, 5 do
+    local p = lapData.progress[i]
+    if p then cars[i].splinePosition = p[math.floor(sim.replayCurrentFrame / 3)] % 1 end
+  end
+  fakeT = fakeT + 0.11
+  script.update(0.1)
+  found = flashesNow()
+  if found > 0 then break end
+end
+fakeT = fakeT + 4
+local later = flashesNow()
+print(string.format('sector flash: %d shown right after a sector line, %d after 4 s: %s', found, later,
+  (found > 0 and later == 0) and 'OK' or 'WRONG'))
