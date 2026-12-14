@@ -120,13 +120,24 @@ local settings = {
   -- time gaps: 'timing' (how long ago the car ahead was at this spot) or 'estimate'
   -- (distance / speed of the car behind, the method up to version 0.15)
   gapMethod = 'timing',
+  -- trend arrows (gaining / losing on the car ahead, updated at every sector line)
+  clsTrend = true,
+  towerTrend = true,
+  relTrend = true,
+  -- pit stops and laps on the current tyres
+  clsPitInfo = true,     -- main window: columns Stops and Tyre laps
+  towerPitStops = false, -- tower: extra columns (right click / gear)
+  towerTyreAge = false,
+  relPitStops = false,   -- relative window
+  relTyreAge = false,
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
   'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
   'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
   'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
-  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod' }
+  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
+  'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -275,11 +286,18 @@ local TELEPORT_M = 80      -- more than this between two updates (0.1 s) is a te
 local history = {}         -- car index -> ring buffer
 local simClock = 0
 
+-- Pit stops and tyres per car (see updatePitStats) and the gaps measured at the sector
+-- lines for the trend arrows (see updateSectorTrends).
+local pitStats = {}        -- car index -> { stops, fit (progress when the tyres were fitted), ... }
+local sectorGaps = {}      -- car behind -> { [car ahead] = { prev = s, cur = s } }
+local lastSector = {}      -- car index -> sector it was in at the last update
+
 local function resetTracking()
   tracking = {}
   lastTrackFrame = nil
   lastOnTrack, pitHold, lastPos = {}, {}, {}
   history = {}
+  pitStats, sectorGaps, lastSector = {}, {}, {}
 end
 
 local function markTeleport(index)
@@ -313,6 +331,8 @@ local function newDriver(index)
   if type(index) ~= 'number' then return end
   tracking[index], lastOnTrack[index], pitHold[index], lastPos[index] = nil, nil, nil, nil
   history[index] = nil
+  pitStats[index], sectorGaps[index], lastSector[index] = nil, nil, nil
+  for _, byAhead in pairs(sectorGaps) do byAhead[index] = nil end
 end
 listen('onClientConnected', newDriver)
 listen('onClientDisconnected', newDriver)
@@ -460,6 +480,96 @@ local function gapSeconds(dp, behindRow, aheadRow, lengthM)
   return estimateSeconds(dp, behindRow, lengthM, aheadRow), false
 end
 
+-- Pit stops and laps on the current tyres. A stop is counted when a car leaves the pit
+-- lane after it stood still there (a drive-through does not count). The game does not tell
+-- whether tyres were changed, so every stop and every change of compound starts the tyre age
+-- again. The age is in laps of progress since then (from the moment the app first saw the
+-- car, after a session start or a replay jump).
+local function updatePitStats(rows)
+  for _, row in ipairs(rows) do
+    local st = pitStats[row.index]
+    if not st then
+      st = { stops = 0, fit = row.progress, compound = row.tyre, inLane = false, stopped = false }
+      pitStats[row.index] = st
+    end
+    if row.pit then
+      st.inLane = true
+      if row.speedKmh < 5 then st.stopped = true end
+    elseif st.inLane then
+      if st.stopped then
+        st.stops = st.stops + 1
+        st.fit = row.progress
+      end
+      st.inLane, st.stopped = false, false
+    end
+    if row.tyre ~= st.compound then
+      if st.compound ~= nil then st.fit = row.progress end
+      st.compound = row.tyre
+    end
+    row.stops = st.stops
+    row.tyreLaps = math.max(0, math.floor(row.progress - st.fit))
+  end
+end
+
+-- Sector lines of the track (normalised positions), from CSP; thirds when unknown.
+local function lapSplits()
+  local out = {}
+  local ok = pcall(function()
+    local splits = sim.lapSplits
+    for k = 0, #splits - 1 do out[#out + 1] = splits[k] end
+  end)
+  if not ok or #out == 0 then out = { 0, 1 / 3, 2 / 3 } end
+  return out
+end
+
+local function sectorOf(splits, spline)
+  local s = 1
+  for k = 2, #splits do
+    if spline >= splits[k] then s = k end
+  end
+  return s
+end
+
+-- Trend: every time a car crosses a sector line, the gap from it to every car ahead of it
+-- on the track (how long ago that car was here, like F1 timing at a timing loop) is stored;
+-- the trend is the change since the previous sector line. Cars in the pits are skipped.
+local function updateSectorTrends(rows, lengthM)
+  local splits = lapSplits()
+  for _, x in ipairs(rows) do
+    local sector = sectorOf(splits, x.spline)
+    local before = lastSector[x.index]
+    lastSector[x.index] = sector
+    if before ~= nil and before ~= sector and not x.pit then
+      local byAhead = sectorGaps[x.index]
+      if not byAhead then byAhead = {}; sectorGaps[x.index] = byAhead end
+      for _, y in ipairs(rows) do
+        if y ~= x then
+          local ds = (y.spline - x.spline) % 1
+          local entry = byAhead[y.index]
+          if y.pit or ds <= 0 then
+            byAhead[y.index] = nil
+          else
+            local g = gapSeconds(ds, x, y, lengthM)
+            if g then
+              if not entry then entry = {}; byAhead[y.index] = entry end
+              entry.prev, entry.cur = entry.cur, g
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+-- Change of the gap from car `behind` to car `ahead` between their last two sector lines
+-- (negative: the car behind gained), or nil.
+local function sectorTrend(behind, ahead)
+  local byAhead = sectorGaps[behind]
+  local e = byAhead and byAhead[ahead]
+  if not e or not e.prev or not e.cur then return nil end
+  return e.cur - e.prev
+end
+
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
 local function tyreShortName(index)
   if not hasFunction(ac, 'getTyresName') then return nil end
@@ -582,6 +692,11 @@ local function updateClassification()
       end
       row.level = (not row.aheadLaps) and gapLevel(row.aheadS, row.aheadM) or nil
     end
+  end
+  pcall(updatePitStats, rows)
+  pcall(updateSectorTrends, rows, lengthM)
+  for _, row in ipairs(rows) do
+    if row.pos > 1 then row.trend = sectorTrend(row.index, rows[row.pos - 1].index) end
   end
   cls.rows = rows
 
@@ -1064,6 +1179,30 @@ local function tyreColumnW(mode, h, size)
   return 0
 end
 
+-- Trend arrow: the arrow shows how the gap changed since the previous sector line
+-- (down: smaller, up: bigger), the colour whether that is good for the driver it is
+-- shown for (green) or bad (red). Changes under 0.05 s get no arrow.
+local TREND_GOOD = hex('#00e676')
+local TREND_BAD = hex('#ff1744')
+local TREND_MIN_S = 0.05
+
+local function drawTrend(delta, x, y, size, goodWhenSmaller)
+  if not delta or math.abs(delta) < TREND_MIN_S then return end
+  local smaller = delta < 0
+  local colour = (smaller == goodWhenSmaller) and TREND_GOOD or TREND_BAD
+  local w, hgt = size, size * 0.85
+  if smaller then
+    ui.drawTriangleFilled(vec2(x, y), vec2(x + w, y), vec2(x + w / 2, y + hgt), colour)
+  else
+    ui.drawTriangleFilled(vec2(x + w / 2, y), vec2(x + w, y + hgt), vec2(x, y + hgt), colour)
+  end
+end
+
+local function trendText(delta)
+  if not delta then return nil end
+  return string.format('Since the previous sector line: %+.2f s', delta)
+end
+
 -- Menu items to choose the time gap method (one setting for all windows).
 local function gapMethodSetting()
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
@@ -1125,7 +1264,9 @@ local TIME_COLUMNS = {
   { title = 'Last lap', x = 495 },
   { title = 'Laps', x = 580 },
   { title = 'Tyre', x = 625, tyre = true },
-  { title = '', x = 670 },
+  { title = 'Stops', x = 670, pitInfo = true },
+  { title = 'Tyre laps', x = 715, pitInfo = true },
+  { title = '', x = 790 },
 }
 
 local function timeRowCells(row)
@@ -1138,6 +1279,8 @@ local function timeRowCells(row)
     fmtLapTime(row.lastMs),
     tostring(row.lapCount),
     '',
+    tostring(row.stops or 0),
+    row.tyreLaps and (row.tyreLaps .. 'L') or '-',
     row.pit and 'PIT' or '',
   }
 end
@@ -1151,7 +1294,9 @@ local COLUMNS = {
   { title = 'To leader', x = 440 },
   { title = 'Speed', x = 530 },
   { title = 'Tyre', x = 600, tyre = true },
-  { title = '', x = 645 },
+  { title = 'Stops', x = 645, pitInfo = true },
+  { title = 'Tyre laps', x = 690, pitInfo = true },
+  { title = '', x = 765 },
 }
 
 local function rowCells(row)
@@ -1172,6 +1317,8 @@ local function rowCells(row)
     leader,
     string.format('%.0f km/h', row.speedKmh),
     '',
+    tostring(row.stops or 0),
+    row.tyreLaps and (row.tyreLaps .. 'L') or '-',
     row.pit and 'PIT' or '',
   }
 end
@@ -1234,6 +1381,18 @@ local function drawClassification()
   if ui.radioButton('Letter##clsTyres', settings.clsTyres == 'letter') then setSetting('clsTyres', 'letter') end
   ui.sameLine()
   if ui.radioButton('Off##clsTyres', settings.clsTyres == 'off') then setSetting('clsTyres', 'off') end
+  if ui.checkbox('Trend arrows', settings.clsTrend) then setSetting('clsTrend', not settings.clsTrend) end
+  if ui.itemHovered() then
+    ui.setTooltip('Arrow next to the gap to the car ahead, updated at every sector line:\n'
+      .. 'down = the gap got smaller, up = bigger; green = good for this driver, red = bad.')
+  end
+  ui.sameLine(0, 30)
+  if ui.checkbox('Pit stops and tyre laps', settings.clsPitInfo) then setSetting('clsPitInfo', not settings.clsPitInfo) end
+  if ui.itemHovered() then
+    ui.setTooltip('Stops: times the car stood still in the pit lane.\n'
+      .. 'Tyre laps: laps since the last stop or change of compound (the game does not tell\n'
+      .. 'whether tyres were changed at a stop, so every stop counts as new tyres).')
+  end
   ui.textColored('Click a row to follow that car. The tower is a separate window in the app bar.', DIM)
   if byTimes and replayActive() then
     ui.textColored('In replays the game often has no lap times for online cars.', DIM)
@@ -1244,7 +1403,7 @@ local function drawClassification()
   local cellsOf = byTimes and timeRowCells or rowCells
   local start = ui.getCursor()
   for _, c in ipairs(columns) do
-    if not (c.tyre and settings.clsTyres == 'off') then
+    if not (c.tyre and settings.clsTyres == 'off') and not (c.pitInfo and not settings.clsPitInfo) then
       ui.setCursor(vec2(start.x + c.x, start.y))
       ui.textColored(c.title, DIM)
     end
@@ -1264,18 +1423,24 @@ local function drawClassification()
       for k, c in ipairs(columns) do
         if c.tyre then
           drawTyre(settings.clsTyres, row.tyre, p.x + c.x, p.y, ui.measureText('Tyre').x, h, nil)
-        else
+        elseif not (c.pitInfo and not settings.clsPitInfo) then
           ui.setCursor(vec2(p.x + c.x, p.y))
           local text = cells[k]
           if k == 1 and row.index == focused then text = '> ' .. text end
           ui.textColored(text, colour)
+          if c.title == 'Gap ahead' and settings.clsTrend and not byTimes then
+            local a = math.floor(h * 0.55)
+            drawTrend(row.trend, p.x + c.x + ui.measureText(text).x + 5, p.y + (h - a) / 2 - 1, a, true)
+          end
         end
       end
       ui.setCursor(p)
       if ui.invisibleButton('##row' .. row.index, vec2(width, h)) then focusCar(row.index) end
       if ui.itemHovered() then
         ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
-        ui.setTooltip('Follow ' .. row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or ''))
+        local tt = trendText(row.trend)
+        ui.setTooltip('Follow ' .. row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or '')
+          .. (tt and ('\nGap to the car ahead. ' .. tt) or ''))
       end
       if row.index == focused then
         ui.drawRect(p, vec2(p.x + width, p.y + h), level and level.strong or DIM)
@@ -1634,6 +1799,12 @@ local TOWER_EXTRAS = {
     if settings.feet then return string.format('%.0f mph', row.speedKmh / 1.609344) end
     return string.format('%.0f km/h', row.speedKmh)
   end },
+  { key = 'towerPitStops', title = 'Stops', label = 'Pit stops', sample = '99', text = function(row)
+    return tostring(row.stops or 0)
+  end },
+  { key = 'towerTyreAge', title = 'Tyre', label = 'Laps on these tyres', sample = '99L', text = function(row)
+    return row.tyreLaps and (row.tyreLaps .. 'L') or '-'
+  end },
   { key = 'towerNumber', title = 'No.', label = 'Car number', sample = '#999', text = function(row, meta)
     return (type(meta.number) == 'number' and meta.number > 0) and ('#' .. meta.number) or ''
   end },
@@ -1683,6 +1854,7 @@ local function towerMenu()
   ui.separator()
   ui.textColored('Show', DIM)
   if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
+  if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
   for _, e in ipairs(TOWER_EXTRAS) do
     if ui.menuItem(e.label, settings[e.key], keep) then setSetting(e.key, not settings[e.key]) end
   end
@@ -1716,7 +1888,8 @@ local function drawTower(dt)
   local posRight = textW('88', fs) + 10          -- right edge of the position number
   local ix = posRight + 6                         -- livery icon
   local nameX = ix + icon + 6
-  local gapW = math.max(textW('+1 LAPS', fs), textW('Interval', fs)) + 12
+  local trendW = settings.towerTrend and math.floor(lineH * 0.6) + 6 or 0
+  local gapW = math.max(textW('+1 LAPS', fs), textW('Interval', fs)) + 12 + trendW
   local tagW = textW('PIT', fs) + 8
   local tyreMode = settings.towerTyres
   local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
@@ -1824,6 +1997,10 @@ local function drawTower(dt)
     ui.popClipRect()
 
     textAt(gap, p.x + gapRight - textW(gap, fs) - 6, ty, colour, fs)
+    if trendW > 0 then
+      local a = trendW - 6
+      drawTrend(row.trend, p.x + gapRight - textW(gap, fs) - 6 - trendW + 2, p.y + (h - a) / 2, a, true)
+    end
 
     local x = p.x + gapRight
     for _, c in ipairs(extras) do
@@ -1836,7 +2013,9 @@ local function drawTower(dt)
     if ui.invisibleButton('##tower' .. row.index, vec2(width, h)) then focusCar(row.index) end
     if ui.itemHovered() then
       ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
+      local tt = trendText(row.trend)
       ui.setTooltip(row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or '')
+        .. (tt and ('\nInterval. ' .. tt) or '')
         .. '\nClick: follow this car. Gear icon or right click: settings.')
     end
     if row.index == focused then
@@ -1978,8 +2157,11 @@ local function relativeMenu()
   if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
   ui.separator()
   gapMethodSetting()
+  if ui.menuItem('Trend arrows (at sector lines)', settings.relTrend, keep) then setSetting('relTrend', not settings.relTrend) end
   ui.separator()
   tyreSetting('relTyres')
+  if ui.menuItem('Laps on these tyres', settings.relTyreAge, keep) then setSetting('relTyreAge', not settings.relTyreAge) end
+  if ui.menuItem('Pit stops', settings.relPitStops, keep) then setSetting('relPitStops', not settings.relPitStops) end
   ui.separator()
   fontSetting('relFont')
   autoSizeSetting('relAutoSize')
@@ -2032,6 +2214,10 @@ local function drawRelative(dt)
     local nameX = REL_BAR_W + 4 + posW + iconW
     local tyreMode = settings.relTyres
     local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
+    local ageW = settings.relTyreAge and textW('99L', fs) + 8 or 0
+    local stopsW = settings.relPitStops and textW('9x', fs) + 8 or 0
+    local trendW = settings.relTrend and math.floor(lineH * 0.6) + 6 or 0
+    tyreW = tyreW + ageW + stopsW
 
     local function labelOf(r, isMe)
       local meta = tower.meta[r.index] or {}
@@ -2042,7 +2228,7 @@ local function drawRelative(dt)
     if auto then
       local nameW = textW('WWW', fs)
       for _, e in ipairs(list) do nameW = math.max(nameW, textW(labelOf(e.row, e.me), fs)) end
-      width = nameX + nameW + 10 + tyreW + timeW + distW
+      width = nameX + nameW + 10 + tyreW + trendW + timeW + distW
     end
 
     for _, e in ipairs(list) do
@@ -2097,12 +2283,31 @@ local function drawRelative(dt)
         end
         x = x + iconW
       end
-      local right = p.x + width - timeW - distW - tyreW
+      local right = p.x + width - timeW - distW - tyreW - trendW
       ui.pushClipRect(vec2(x, p.y), vec2(right, p.y + h))
       textAt(labelOf(r, e.me), x, ty, nameColour, fs)
       ui.popClipRect()
-      if tyreW > 0 then
-        drawTyre(tyreMode, r.tyre, right + 3, p.y + 3, tyreW - 6, h - 6, DWRITE and fs or nil)
+      local tx = right
+      local tyreIconW = tyreW - ageW - stopsW
+      if tyreIconW > 0 then
+        drawTyre(tyreMode, r.tyre, tx + 3, p.y + 3, tyreIconW - 6, h - 6, DWRITE and fs or nil)
+        tx = tx + tyreIconW
+      end
+      if ageW > 0 then
+        textAt(r.tyreLaps and (r.tyreLaps .. 'L') or '-', tx + 2, ty, base, fs)
+        tx = tx + ageW
+      end
+      if stopsW > 0 then
+        textAt((r.stops or 0) .. 'x', tx + 2, ty, base, fs)
+        tx = tx + stopsW
+      end
+      -- trend relative to the followed driver: a car ahead of it -> its gap to that car;
+      -- a car behind it -> that car's gap to it (smaller is then bad for the driver)
+      local trend = nil
+      if not e.me and trendW > 0 then
+        if e.ds >= 0 then trend = sectorTrend(me.index, r.index) else trend = sectorTrend(r.index, me.index) end
+        local a = trendW - 6
+        drawTrend(trend, tx + 2, p.y + (h - a) / 2, a, e.ds >= 0)
       end
 
       if not e.me then
@@ -2123,8 +2328,12 @@ local function drawRelative(dt)
       if ui.itemHovered() then
         local lapText = (e.laps or 0) == 0 and 'same lap'
           or string.format('%+d lap%s', e.laps, math.abs(e.laps) == 1 and '' or 's')
+        local tt = trendText(trend)
         ui.setTooltip(r.name .. (e.me and '' or (' (' .. lapText .. ')'))
           .. (r.tyreLong and ('\nTyres: ' .. r.tyreLong) or '')
+          .. (tt and ('\nGap to you. ' .. tt) or '')
+          .. ((settings.relPitStops or settings.relTyreAge) and string.format('\nPit stops: %d, laps on these tyres: %s',
+            r.stops or 0, tostring(r.tyreLaps or '-')) or '')
           .. (settings.relClickFollow and '\nClick: follow this car.' or '')
           .. '\nGear icon or right click: settings.')
       end

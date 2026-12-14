@@ -247,3 +247,32 @@ for _ = 1, 3 do
 end
 local after = gapsNow()
 print(string.format('relative gaps between updates: %s -> %s: %s', before, after, before == after and 'OK' or 'WRONG'))
+
+-- Pit stops, tyre age and trend arrows on in all three windows
+settings.relTyreAge, settings.relPitStops, settings.relTrend = true, true, true
+settings.towerPitStops, settings.towerTyreAge, settings.towerTrend = true, true, true
+settings.clsPitInfo, settings.clsTrend = true, true
+TRIANGLES = 0
+ui.drawTriangleFilled = function() TRIANGLES = TRIANGLES + 1 end
+local fakeT = os.clock() + 1
+os.preciseClock = function() return fakeT end      -- the app's clock, 0.11 s per update
+sim.replayCurrentFrame = 1500
+for _ = 1, 1200 do                                 -- 2:15 of replay: cars cross several sector lines
+  sim.replayCurrentFrame = sim.replayCurrentFrame + 3
+  for i = 0, 5 do
+    local p = lapData.progress[i]
+    if p then cars[i].splinePosition = p[math.floor(sim.replayCurrentFrame / 3)] % 1 end
+  end
+  fakeT = fakeT + 0.11
+  script.update(0.1)
+end
+CURSOR = vec2(8, 32); script.windowMain(0.1)
+CURSOR = vec2(8, 32); script.windowTower(0.1)
+CURSOR = vec2(8, 32); script.windowRelative(0.1)
+local withTrend, info = 0, {}
+for _, r in ipairs(cls.rows) do
+  if r.trend then withTrend = withTrend + 1 end
+  info[#info + 1] = string.format('%s:%dx/%sL', r.index, r.stops or -1, tostring(r.tyreLaps))
+end
+print(string.format('trends on %d rows, %d arrows drawn, stops/tyre laps %s: %s', withTrend, TRIANGLES,
+  table.concat(info, ' '), (withTrend > 0 and TRIANGLES > 0) and 'OK' or 'WRONG'))
