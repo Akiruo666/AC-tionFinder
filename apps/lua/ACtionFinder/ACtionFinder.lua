@@ -130,6 +130,11 @@ local settings = {
   towerTyreAge = false,
   relPitStops = false,   -- relative window
   relTyreAge = false,
+  -- after a sector line the gap shows the change since the previous one for a few seconds
+  relSectorFlash = true,
+  relFlashS = 3,
+  towerSectorFlash = false,
+  towerFlashS = 3,
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
@@ -137,7 +142,8 @@ local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 
   'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
   'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
   'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
-  'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge' }
+  'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
+  'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -553,6 +559,7 @@ local function updateSectorTrends(rows, lengthM)
             if g then
               if not entry then entry = {}; byAhead[y.index] = entry end
               entry.prev, entry.cur = entry.cur, g
+              entry.at = clock()           -- when this sector line was crossed (for the flash)
             end
           end
         end
@@ -567,7 +574,7 @@ local function sectorTrend(behind, ahead)
   local byAhead = sectorGaps[behind]
   local e = byAhead and byAhead[ahead]
   if not e or not e.prev or not e.cur then return nil end
-  return e.cur - e.prev
+  return e.cur - e.prev, e.at
 end
 
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
@@ -696,7 +703,7 @@ local function updateClassification()
   pcall(updatePitStats, rows)
   pcall(updateSectorTrends, rows, lengthM)
   for _, row in ipairs(rows) do
-    if row.pos > 1 then row.trend = sectorTrend(row.index, rows[row.pos - 1].index) end
+    if row.pos > 1 then row.trend, row.trendAt = sectorTrend(row.index, rows[row.pos - 1].index) end
   end
   cls.rows = rows
 
@@ -1195,6 +1202,41 @@ local function drawTrend(delta, x, y, size, goodWhenSmaller)
     ui.drawTriangleFilled(vec2(x, y), vec2(x + w, y), vec2(x + w / 2, y + hgt), colour)
   else
     ui.drawTriangleFilled(vec2(x + w / 2, y), vec2(x + w, y + hgt), vec2(x, y + hgt), colour)
+  end
+end
+
+-- The sector change shown for a few seconds in place of the gap: returns the text, or nil
+-- when there is nothing to show (no change, too small, or longer ago than `seconds`).
+local function sectorFlash(delta, at, seconds)
+  if not delta or not at or math.abs(delta) < TREND_MIN_S then return nil end
+  if clock() - at > seconds then return nil end
+  return string.format('%+.2f', delta)
+end
+
+local FLASH_BG = rgbm(0, 0, 0, 0.6)
+
+-- Draws the flash text right-aligned at `right`, bright green or red on a dark pill.
+local function drawFlash(text, right, y, h, size, good, measure, draw)
+  local w = measure(text) + 8
+  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), FLASH_BG, 3)
+  draw(text, right - w + 2, good and TREND_GOOD or TREND_BAD)
+end
+
+local function flashSecondsSetting(onKey, secondsKey)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  if ui.menuItem('Show the sector change', settings[onKey], keep) then setSetting(onKey, not settings[onKey]) end
+  if ui.itemHovered() then
+    ui.setTooltip('After a sector line the gap shows for a few seconds how much it changed\n'
+      .. 'since the previous sector line (green: good for the driver, red: bad).')
+  end
+  if settings[onKey] then
+    ui.text('  for')
+    ui.sameLine(110)
+    if ui.button('<##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.max(1, settings[secondsKey] - 1)) end
+    ui.sameLine()
+    ui.text(settings[secondsKey] .. ' s')
+    ui.sameLine()
+    if ui.button('>##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.min(10, settings[secondsKey] + 1)) end
   end
 end
 
@@ -1855,6 +1897,7 @@ local function towerMenu()
   ui.textColored('Show', DIM)
   if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
   if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
+  flashSecondsSetting('towerSectorFlash', 'towerFlashS')
   for _, e in ipairs(TOWER_EXTRAS) do
     if ui.menuItem(e.label, settings[e.key], keep) then setSetting(e.key, not settings[e.key]) end
   end
@@ -1996,7 +2039,14 @@ local function drawTower(dt)
     textAt(labelOf(row), p.x + nameX, ty, colour, fs)
     ui.popClipRect()
 
-    textAt(gap, p.x + gapRight - textW(gap, fs) - 6, ty, colour, fs)
+    local flash = settings.towerSectorFlash and sectorFlash(row.trend, row.trendAt, settings.towerFlashS) or nil
+    if flash then
+      gap = flash
+      drawFlash(flash, p.x + gapRight - 6, p.y, h, fs, row.trend < 0, function(t) return textW(t, fs) end,
+        function(t, x, c) textAt(t, x, ty, c, fs) end)
+    else
+      textAt(gap, p.x + gapRight - textW(gap, fs) - 6, ty, colour, fs)
+    end
     if trendW > 0 then
       local a = trendW - 6
       drawTrend(row.trend, p.x + gapRight - textW(gap, fs) - 6 - trendW + 2, p.y + (h - a) / 2, a, true)
@@ -2158,6 +2208,7 @@ local function relativeMenu()
   ui.separator()
   gapMethodSetting()
   if ui.menuItem('Trend arrows (at sector lines)', settings.relTrend, keep) then setSetting('relTrend', not settings.relTrend) end
+  flashSecondsSetting('relSectorFlash', 'relFlashS')
   ui.separator()
   tyreSetting('relTyres')
   if ui.menuItem('Laps on these tyres', settings.relTyreAge, keep) then setSetting('relTyreAge', not settings.relTyreAge) end
@@ -2303,22 +2354,41 @@ local function drawRelative(dt)
       end
       -- trend relative to the followed driver: a car ahead of it -> its gap to that car;
       -- a car behind it -> that car's gap to it (smaller is then bad for the driver)
-      local trend = nil
+      local trend, trendAt = nil, nil
+      if not e.me then
+        if e.ds >= 0 then trend, trendAt = sectorTrend(me.index, r.index)
+        else trend, trendAt = sectorTrend(r.index, me.index) end
+      end
       if not e.me and trendW > 0 then
-        if e.ds >= 0 then trend = sectorTrend(me.index, r.index) else trend = sectorTrend(r.index, me.index) end
         local a = trendW - 6
         drawTrend(trend, tx + 2, p.y + (h - a) / 2, a, e.ds >= 0)
       end
 
       if not e.me then
         local sign = e.ds >= 0 and '+' or '-'
+        -- for a few seconds after a sector line: the change instead of the time (or the
+        -- distance when the time is not shown)
+        local flash = settings.relSectorFlash and sectorFlash(trend, trendAt, settings.relFlashS) or nil
+        local good = flash and ((trend < 0) == (e.ds >= 0))
+        local function flashAt(right)
+          drawFlash(flash, right, p.y, h, fs, good, function(t) return textW(t, fs) end,
+            function(t, x, c) textAt(t, x, ty, c, fs) end)
+        end
         if settings.relTime then
-          local t = fmtRelTime(seconds, sign)
-          textAt(t, p.x + width - distW - textW(t, fs) - 6, ty, base, fs)
+          if flash then
+            flashAt(p.x + width - distW - 6)
+          else
+            local t = fmtRelTime(seconds, sign)
+            textAt(t, p.x + width - distW - textW(t, fs) - 6, ty, base, fs)
+          end
         end
         if settings.relDistance then
-          local d = metres and (sign .. fmtDist(math.abs(metres))) or '-'
-          textAt(d, p.x + width - textW(d, fs) - 6, ty, base, fs)
+          if flash and not settings.relTime then
+            flashAt(p.x + width - 6)
+          else
+            local d = metres and (sign .. fmtDist(math.abs(metres))) or '-'
+            textAt(d, p.x + width - textW(d, fs) - 6, ty, base, fs)
+          end
         end
       end
 
