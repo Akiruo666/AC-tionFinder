@@ -631,3 +631,25 @@ every screen frame and jumped back at every update. Now the timing uses the repl
 the last classification update (`timingFrame`), and the relative window computes its list
 once per update (`relativeCars` caches by update, followed car, pit setting and gap method).
 Test: `tests/smoke_app.lua` (gaps unchanged between updates; 0.16 gave 1.518 → 1.608).
+
+### 11.16 Pit stops, tyre laps and trend arrows (version 0.18)
+
+For endurance races, in all three windows, each with its own setting:
+- **Pit stops**: counted when a car leaves the pit lane after standing still in it (a
+  drive-through does not count). **Tyre laps**: laps of progress since the last stop or change
+  of compound. The game does not say whether tyres were changed at a stop, so every stop counts
+  as new tyres. Counted from the moment the app sees the car (session start, replay jump).
+  Main window: columns *Stops* and *Tyre laps* (checkbox); tower: extra columns; relative:
+  `12L` and `2x` after the tyre icon.
+- **Trend arrows**, only updated at the sector lines of the track (`sim.lapSplits`, thirds when
+  unknown): when a car crosses a sector line, its gap to every car ahead on the track is stored
+  (timing gap, like F1 at a timing loop); the trend is the change since its previous sector
+  line. Arrow down = the gap got smaller, up = bigger; green = good for the driver it is shown
+  for, red = bad; changes under 0.05 s get no arrow. Main window and tower: for the car behind
+  in each row (gap to the car ahead). Relative: from the followed driver's point of view (a car
+  ahead: closing in is green; a car behind closing in is red). The size of the change is only
+  in the tooltip for now; how to show it is still to be decided with the user.
+
+Tests: `tests/live_sessions.lua` (11 trends agree with which car is faster; a pit stop is
+counted and resets the tyre laps from 7 to 0); `tests/smoke_app.lua` (all options on in all
+windows on the test replay, arrows drawn).

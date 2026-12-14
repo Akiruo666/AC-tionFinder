@@ -143,12 +143,45 @@ local function checkGaps(label, method)
   print(string.format('%-45s %d gaps, %d timed, worst error %.3f s', label, n, timed, worst))
   return worst, timed, n
 end
+-- Trend arrows: with constant speeds the gap to the car ahead grows when that car is faster
+-- and shrinks when it is slower; the trend (change between two sector lines) must agree.
+local trendOk, trends = true, 0
+for k = 2, #cls.rows do
+  local r, a = cls.rows[k], cls.rows[k - 1]
+  if r.trend and not r.aheadLaps and not frozen[r.index] and not frozen[a.index] then
+    trends = trends + 1
+    local faster = speeds[a.index] > speeds[r.index]
+    if (r.trend > 0) ~= faster then trendOk = false end
+  end
+end
+print(string.format('%-45s %d trends, %s', 'trend arrows agree with the speeds', trends,
+  (trends > 0 and trendOk) and 'OK' or 'WRONG'))
+if trends == 0 or not trendOk then failures = failures + 1 end
+
 local wT, tT, nT = checkGaps('gaps with the timing method', 'timing')
 local wE = checkGaps('gaps with the estimate (for comparison)', 'estimate')
 settingsT.gapMethod = 'timing'
 local gapsOk = nT > 0 and tT == nT and wT < 0.02
 print(string.format('%-45s %s', 'timing gaps exact', gapsOk and 'OK' or 'WRONG'))
 if not gapsOk then failures = failures + 1 end
+
+-- Pit stop: car 9 drives into the pit lane, stands still, and drives out again.
+local function rowOf9() for _, r in ipairs(cls.rows) do if r.index == 9 then return r end end end
+local lapsBefore = rowOf9().tyreLaps
+local saved = speeds[9]
+cars[9].isInPitlane = true
+for _ = 1, 20 do drive(speeds, 3) end
+speeds[9] = 0; cars[9].speedKmh = 0
+for _ = 1, 30 do drive(speeds, 3) end
+speeds[9] = saved; cars[9].speedKmh = 150
+for _ = 1, 20 do drive(speeds, 3) end
+cars[9].isInPitlane = false
+for _ = 1, 5 do drive(speeds, 3) end
+local r9 = rowOf9()
+local pitOk = r9.stops == 1 and r9.tyreLaps == 0 and lapsBefore > 0
+print(string.format('%-45s stops %d, tyre laps %d -> %d: %s', 'pit stop counted, tyre age reset', r9.stops,
+  lapsBefore, r9.tyreLaps, pitOk and 'OK' or 'WRONG'))
+if not pitOk then failures = failures + 1 end
 
 -- A car in the middle of the field is sent back to the pits: its pit box is just
 -- before the line (spline 0.97), so laps + spline would put it on top.
