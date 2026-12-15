@@ -552,7 +552,9 @@ local function updateSectorTrends(rows, lengthM)
         if y ~= x then
           local ds = (y.spline - x.spline) % 1
           local entry = byAhead[y.index]
-          if y.pit or ds <= 0 then
+          -- only cars up to half a lap ahead on the track: a car right behind would be almost
+          -- a lap "ahead", and when it passes, its gap fell by a whole lap (a bogus -46 s)
+          if y.pit or ds <= 0 or ds > 0.5 then
             byAhead[y.index] = nil
           else
             local g = gapSeconds(ds, x, y, lengthM)
@@ -574,7 +576,9 @@ local function sectorTrend(behind, ahead)
   local byAhead = sectorGaps[behind]
   local e = byAhead and byAhead[ahead]
   if not e or not e.prev or not e.cur then return nil end
-  return e.cur - e.prev, e.at
+  local delta = e.cur - e.prev
+  if math.abs(delta) > 10 then return nil end      -- not a real change within one sector
+  return delta, e.at
 end
 
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
@@ -1213,13 +1217,19 @@ local function sectorFlash(delta, at, seconds)
   return string.format('%+.2f', delta)
 end
 
-local FLASH_BG = rgbm(0, 0, 0, 0.6)
+-- (a filled label reads better than coloured text on a dark label: red text on black was
+-- hard to read)
+local FLASH_GOOD_BG = hex('#00c853')
+local FLASH_BAD_BG = hex('#e53935')
+local FLASH_GOOD_TEXT = rgbm(0.02, 0.02, 0.02, 1)
+local FLASH_BAD_TEXT = rgbm(1, 1, 1, 1)
 
--- Draws the flash text right-aligned at `right`, bright green or red on a dark pill.
+-- Draws the flash text right-aligned at `right`: dark text on a green label (good for the
+-- driver) or white text on a red label (bad).
 local function drawFlash(text, right, y, h, size, good, measure, draw)
   local w = measure(text) + 8
-  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), FLASH_BG, 3)
-  draw(text, right - w + 2, good and TREND_GOOD or TREND_BAD)
+  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), good and FLASH_GOOD_BG or FLASH_BAD_BG, 3)
+  draw(text, right - w + 2, good and FLASH_GOOD_TEXT or FLASH_BAD_TEXT)
 end
 
 local function flashSecondsSetting(onKey, secondsKey)
