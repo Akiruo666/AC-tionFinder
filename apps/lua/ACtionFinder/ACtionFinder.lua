@@ -552,9 +552,7 @@ local function updateSectorTrends(rows, lengthM)
         if y ~= x then
           local ds = (y.spline - x.spline) % 1
           local entry = byAhead[y.index]
-          -- only cars up to half a lap ahead on the track: a car right behind would be almost
-          -- a lap "ahead", and when it passes, its gap fell by a whole lap (a bogus -46 s)
-          if y.pit or ds <= 0 or ds > 0.5 then
+          if y.pit or ds <= 0 then
             byAhead[y.index] = nil
           else
             local g = gapSeconds(ds, x, y, lengthM)
@@ -576,9 +574,7 @@ local function sectorTrend(behind, ahead)
   local byAhead = sectorGaps[behind]
   local e = byAhead and byAhead[ahead]
   if not e or not e.prev or not e.cur then return nil end
-  local delta = e.cur - e.prev
-  if math.abs(delta) > 10 then return nil end      -- not a real change within one sector
-  return delta, e.at
+  return e.cur - e.prev, e.at
 end
 
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.

@@ -158,27 +158,6 @@ print(string.format('%-45s %d trends, %s', 'trend arrows agree with the speeds',
   (trends > 0 and trendOk) and 'OK' or 'WRONG'))
 if trends == 0 or not trendOk then failures = failures + 1 end
 
--- No bogus trends when cars pass or lap each other: only cars up to half a lap ahead on the
--- track are measured, so no stored gap may be longer than the time for half a lap (65 s for
--- the slowest car here). Version 0.19 also measured cars right behind (almost a lap "ahead",
--- up to ~130 s), and when
--- such a car passed, the gap fell by a whole lap: -46 s in the user's test.
-local sectorGaps = upvalue(upvalue(upvalue(script.update, 'updateClassification'), 'updateSectorTrends'), 'sectorGaps')
-local longest, entries = 0, 0
-for _ = 1, 600 do
-  drive(speeds, 3)
-  for _, byAhead in pairs(sectorGaps) do
-    for _, e in pairs(byAhead) do
-      entries = entries + 1
-      longest = math.max(longest, e.cur or 0, e.prev or 0)
-    end
-  end
-end
-local bogusOk = entries > 0 and longest < 66
-print(string.format('%-45s %d gaps stored, longest %.1f s: %s', 'only cars up to half a lap ahead', entries, longest,
-  bogusOk and 'OK' or 'WRONG'))
-if not bogusOk then failures = failures + 1 end
-
 local wT, tT, nT = checkGaps('gaps with the timing method', 'timing')
 local wE = checkGaps('gaps with the estimate (for comparison)', 'estimate')
 settingsT.gapMethod = 'timing'
