@@ -664,3 +664,15 @@ in place of the time, or of the distance when the time is off); tower: off by de
 (`towerSectorFlash`, a full field flashes often). Duration per window 1–10 s, default 3
 (`relFlashS`, `towerFlashS`), in the gear menus. Main window: only the tooltip. The moment is
 the wall clock when the sector line was crossed.
+
+### 11.18 Sector change: readable label (version 0.20)
+
+From the user's test: red text on the dark label was hard to read. The label is now filled:
+dark text on green (`#00c853`) or white text on red (`#e53935`).
+
+Not changed, by the user's choice: a sector change of −46.57 s appeared for a car that passed
+(lapped) the followed car in a practice replay. At a sector line the gap to every car ahead on
+the track is stored, also to a car right behind (almost a lap ahead), so when such a car passes,
+the change is about a lap time. Filters for this (only cars up to half a lap ahead, or ignoring
+changes over 10 s) were tried and removed: in practice cars can be far ahead, and a real big
+gain, for example from cutting the track, must stay visible.

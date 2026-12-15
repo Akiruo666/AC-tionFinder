@@ -1213,13 +1213,19 @@ local function sectorFlash(delta, at, seconds)
   return string.format('%+.2f', delta)
 end
 
-local FLASH_BG = rgbm(0, 0, 0, 0.6)
+-- (a filled label reads better than coloured text on a dark label: red text on black was
+-- hard to read)
+local FLASH_GOOD_BG = hex('#00c853')
+local FLASH_BAD_BG = hex('#e53935')
+local FLASH_GOOD_TEXT = rgbm(0.02, 0.02, 0.02, 1)
+local FLASH_BAD_TEXT = rgbm(1, 1, 1, 1)
 
--- Draws the flash text right-aligned at `right`, bright green or red on a dark pill.
+-- Draws the flash text right-aligned at `right`: dark text on a green label (good for the
+-- driver) or white text on a red label (bad).
 local function drawFlash(text, right, y, h, size, good, measure, draw)
   local w = measure(text) + 8
-  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), FLASH_BG, 3)
-  draw(text, right - w + 2, good and TREND_GOOD or TREND_BAD)
+  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), good and FLASH_GOOD_BG or FLASH_BAD_BG, 3)
+  draw(text, right - w + 2, good and FLASH_GOOD_TEXT or FLASH_BAD_TEXT)
 end
 
 local function flashSecondsSetting(onKey, secondsKey)
