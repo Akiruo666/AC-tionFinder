@@ -676,3 +676,17 @@ the track is stored, also to a car right behind (almost a lap ahead), so when su
 the change is about a lap time. Filters for this (only cars up to half a lap ahead, or ignoring
 changes over 10 s) were tried and removed: in practice cars can be far ahead, and a real big
 gain, for example from cutting the track, must stay visible.
+
+### 11.19 Lap times from the replay file, REPLAY / LIVE in the tower header (version 0.21)
+
+- Replays have no lap times for online cars, so `replayfile.lapCrossings` finds the moments a
+  car's race progress reaches each whole lap (interpolated between samples); a lap is the time
+  between two crossings. *Last lap* and *best lap* count only laps up to the current replay
+  moment, so no time from later in the replay shows; laps under 10 s are left out. The game's
+  own times (e.g. of the car that recorded the replay, and live) keep priority. Tooltip:
+  "Lap times calculated from the replay file". The *Replay file* tab shows the best lap stored in
+  the file (only cars that have lap times there) next to the calculated best lap, to check them
+  in the game. The first lap from the start can differ a little when the zero point of the AI
+  line is not exactly on the finish line. Test: `tests/test_laptimes.lua` (known laps of
+  95.250 / 91.870 / 92.315 / 90.004 s come out within 0.001 s).
+- The tower header shows **REPLAY** (light blue) or **LIVE** (red) next to the lap.

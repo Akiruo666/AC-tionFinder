@@ -193,6 +193,30 @@ function M.unwrapProgress(raw, count, out, known, lengthM, gridM, startSample)
   end
 end
 
+-- Moments (seconds) at which a car's race progress first reaches each whole lap:
+-- out[n] = time of reaching progress n (n = 0: the line the first time), interpolated
+-- between the two samples around it. Unknown samples (NaN) are skipped; going back over the
+-- line (reversing) does not count again. Lap n took out[n] - out[n - 1].
+function M.lapCrossings(prog, count, sampleS)
+  local out = {}
+  local prevP, prevK = nil, nil
+  for k = 0, count - 1 do
+    local p = prog[k]
+    if p == p then
+      if prevP ~= nil then
+        local a, b = math.floor(prevP), math.floor(p)
+        for n = a + 1, b do
+          if out[n] == nil then
+            out[n] = (prevK + (k - prevK) * (n - prevP) / (p - prevP)) * sampleS
+          end
+        end
+      end
+      prevP, prevK = p, k
+    end
+  end
+  return out
+end
+
 -- Sample at which the field starts moving (SPEC 8.2, same rule as battles.py: the first
 -- sample where any car drives at least `minKmh`). `sampleS` is the time between two
 -- samples. Returns nil when no car ever moves.

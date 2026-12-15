@@ -306,3 +306,28 @@ fakeT = fakeT + 4
 local later = flashesNow()
 print(string.format('sector flash: %d shown right after a sector line, %d after 4 s: %s', found, later,
   (found > 0 and later == 0) and 'OK' or 'WRONG'))
+
+-- Lap times from the replay file: the game gives none here (fake cars), so they come from
+-- the line crossings. The test replay also holds the real lap times of its cars: compare.
+-- (The fake AI line of this test starts at another point than the real finish line, so a lap
+-- here is measured over a shifted stretch: close to, not equal to, the real lap time.)
+for i = 0, 5 do cars[i].bestLapTimeMs, cars[i].previousLapTimeMs = 0, 0 end
+sim.replayCurrentFrame = 7000
+for i = 0, 5 do
+  local p = lapData.progress[i]
+  if p then cars[i].splinePosition = p[math.floor(7000 / 3)] % 1 end
+end
+fakeT = fakeT + 0.2
+script.update(0.1)
+local rf = upvalue(upvalue(script.windowMain, 'drawReplayFile'), 'rf')
+local withTimes = 0
+for _, r in ipairs(cls.rows) do
+  local real = {}
+  for _, ms in ipairs(rf.info and rf.info.cars[r.index + 1].laps or {}) do real[#real + 1] = string.format('%.3f', ms / 1000) end
+  if r.bestMs then withTimes = withTimes + 1 end
+  print(string.format('  car %d: last %s best %s (from file: %s) | real laps in the file: %s', r.index,
+    r.lastMs and string.format('%.3f', r.lastMs / 1000) or '-', r.bestMs and string.format('%.3f', r.bestMs / 1000) or '-',
+    tostring(r.bestFromFile), table.concat(real, ' ')))
+end
+print(string.format('lap times from the replay file: %d of %d cars: %s', withTimes, #cls.rows,
+  withTimes > 0 and 'OK' or 'WRONG'))
