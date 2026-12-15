@@ -366,7 +366,7 @@ end
 -- over the race (laps + fraction along the AI line) at every `step`-th frame. With it,
 -- the lap of every car is known right after a jump, also for online cars whose lap count
 -- is not in the replay.
-local lapData = { state = 'none', percent = 0, message = nil, step = 3, count = 0, progress = {} }
+local lapData = { state = 'none', percent = 0, message = nil, step = 3, count = 0, progress = {}, crossings = {} }
 
 -- Race progress of a car at the current replay frame from the replay file, or nil.
 local function fileProgress(index)
@@ -484,6 +484,28 @@ local function gapSeconds(dp, behindRow, aheadRow, lengthM)
     if g and g >= 0 then return g, true end
   end
   return estimateSeconds(dp, behindRow, lengthM, aheadRow), false
+end
+
+-- Last and best lap of a car from the replay file, up to the moment `nowS` (seconds into
+-- the replay), so no lap from later in the replay shows. Laps under 10 s (a glitch) are
+-- left out. Returns lastMs, bestMs (or nil).
+local MIN_LAP_S = 10
+local function fileLapTimes(index, nowS)
+  local out = lapData.crossings and lapData.crossings[index]
+  if not out then return nil end
+  local last, best = nil, nil
+  local n = 1
+  while out[n] ~= nil and out[n] <= nowS do
+    if out[n - 1] ~= nil then
+      local lap = out[n] - out[n - 1]
+      if lap >= MIN_LAP_S then
+        last = lap
+        if not best or lap < best then best = lap end
+      end
+    end
+    n = n + 1
+  end
+  return last and math.floor(last * 1000 + 0.5) or nil, best and math.floor(best * 1000 + 0.5) or nil
 end
 
 -- Pit stops and laps on the current tyres. A stop is counted when a car leaves the pit
@@ -698,6 +720,19 @@ local function updateClassification()
           lengthM)
       end
       row.level = (not row.aheadLaps) and gapLevel(row.aheadS, row.aheadM) or nil
+    end
+  end
+  -- replays: online cars have no lap times in the file, so they come from the line crossings
+  -- (the game's own times, e.g. of the car that recorded the replay, keep priority)
+  if useFile and timingFrame and frameMs() then
+    local nowS = timingFrame * frameMs() / 1000
+    for _, row in ipairs(rows) do
+      if not row.lastMs or not row.bestMs then
+        local last, best = fileLapTimes(row.index, nowS)
+        if not row.lastMs and last then row.lastMs, row.lastFromFile = last, true end
+        if not row.bestMs and best then row.bestMs, row.bestFromFile = best, true end
+        if not row.refLapMs then row.refLapMs = row.bestMs or row.lastMs end
+      end
     end
   end
   pcall(updatePitStats, rows)
@@ -915,6 +950,8 @@ local function startLapJob(info, positions)
       local prog = ffi.new('double[?]', count)
       ReplayFile.unwrapProgress(raw, count, prog, nil, lengthM, 250, startSample)
       lapData.progress[car.index] = prog
+      lapData.crossings[car.index] = ReplayFile.lapCrossings(prog, count,
+        positions.step * info.intervalMs / 1000)
     end
     lapData.percent = 100
     lapData.positions = positions                     -- kept for the speed (fileSpeedKmh)
@@ -950,6 +987,7 @@ local function readReplay()
   local path = rf.path
   rf.info, rf.loading = nil, true
   lapData.state, lapData.percent, lapData.message, lapData.progress, lapData.startFrame = 'reading', 0, nil, {}, nil
+  lapData.crossings = {}
   lapData.positions = nil
   rf.status, rf.statusGood = 'Reading ' .. fileName(path) .. ' ...', nil
   local t0 = clock()
@@ -1488,7 +1526,8 @@ local function drawClassification()
         ui.drawRect(p, vec2(p.x + width, p.y + h), WHITE)
         local tt = trendText(row.trend)
         ui.setTooltip('Follow ' .. row.name .. (row.tyreLong and ('\nTyres: ' .. row.tyreLong) or '')
-          .. (tt and ('\nGap to the car ahead. ' .. tt) or ''))
+          .. (tt and ('\nGap to the car ahead. ' .. tt) or '')
+          .. ((row.bestFromFile or row.lastFromFile) and '\nLap times calculated from the replay file.' or ''))
       end
       if row.index == focused then
         ui.drawRect(p, vec2(p.x + width, p.y + h), level and level.strong or DIM)
@@ -1588,8 +1627,12 @@ local function drawReplayFile()
 
   ui.childWindow('##cars', vec2(0, ui.availableSpaceY()), false, function()
     local p = ui.getCursor()
-    local cols = { 0, 30, 230, 430, 500, 545 }
-    local titles = { '#', 'Driver in file', 'Driver in game', 'Frames', 'Laps in file', 'Position data' }
+    -- Best lap in the file (only cars whose lap times are stored, e.g. the one that recorded
+    -- the replay) next to the best lap calculated from the line crossings, to check them
+    local cols = { 0, 30, 230, 430, 500, 580, 680, 790 }
+    local titles = { '#', 'Driver in file', 'Driver in game', 'Frames', 'Laps in file', 'Best (file)', 'Best (calc.)',
+      'Position data' }
+    local endS = info.frames * info.intervalMs / 1000
     for k, x in ipairs(cols) do
       ui.setCursor(vec2(p.x + x, p.y))
       ui.textColored(titles[k], DIM)
@@ -1597,8 +1640,13 @@ local function drawReplayFile()
     for _, c in ipairs(info.cars) do
       p = ui.getCursor()
       local game = driverName(c.index)
+      local bestFile = nil
+      for _, ms in ipairs(c.laps) do
+        if ms > 0 and (not bestFile or ms < bestFile) then bestFile = ms end
+      end
+      local _, bestCalc = fileLapTimes(c.index, endS)
       local cells = { tostring(c.index), c.driver, game, tostring(c.frameCount), tostring(#c.laps),
-        c.hasPositions and 'yes' or 'none (left out)' }
+        fmtLapTime(bestFile), fmtLapTime(bestCalc), c.hasPositions and 'yes' or 'none (left out)' }
       for k, x in ipairs(cols) do
         ui.setCursor(vec2(p.x + x, p.y))
         local colour = WHITE
@@ -1805,6 +1853,8 @@ end
 
 local TOWER_STRIPE = rgbm(1, 1, 1, 0.04)
 local TOWER_HEADER_BG = rgbm(0, 0, 0, 0.45)
+local REPLAY_TAG = hex('#64b5f6')         -- light blue
+local LIVE_TAG = hex('#ff5252')           -- red
 local LEADER_BG = hex('#1e88e5')          -- the leader stands out in bright blue
 
 local function fmtLapsUpper(n)
@@ -1974,7 +2024,7 @@ local function drawTower(dt)
   if auto then
     width = nameX + nameW + 8 + tyreW + gapW + extrasW
     if left or right then
-      width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + 30)
+      width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + textW('REPLAY', fs) + 46)
     end
   end
   local gapRight = width - extrasW            -- right edge of the interval column
@@ -1985,6 +2035,9 @@ local function drawTower(dt)
     ui.drawRectFilled(p, vec2(p.x + width, p.y + h), TOWER_HEADER_BG)
     local ty = p.y + (h - lineH) / 2
     if left then textAt(left, p.x + 6, ty, WHITE, fs) end
+    -- replay or live, next to the lap
+    local tag = replayActive() and 'REPLAY' or 'LIVE'
+    textAt(tag, p.x + 6 + (left and textW(left, fs) + 14 or 0), ty, replayActive() and REPLAY_TAG or LIVE_TAG, fs)
     if right then textAt(right, p.x + width - textW(right, fs) - 6, ty, WHITE, fs) end
     ui.setCursor(vec2(p.x, p.y + h + 2))
   end
