@@ -7,7 +7,7 @@ In-game app for Assetto Corsa (Custom Shaders Patch, Lua) for watching replays:
 
 It is the in-game successor of the Windows program [AC Overtake Finder](https://github.com/Akiruo666/OvertakeFinder), without the replay cutting, track map and charts.
 
-Status: **proof of concept** (version 0.1). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
+Status: **in development** (version 0.22, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Install
 
