@@ -690,3 +690,12 @@ gain, for example from cutting the track, must stay visible.
   line is not exactly on the finish line. Test: `tests/test_laptimes.lua` (known laps of
   95.250 / 91.870 / 92.315 / 90.004 s come out within 0.001 s).
 - The tower header shows **REPLAY** (light blue) or **LIVE** (red) next to the lap.
+
+### 11.20 Sector label: the change or the gap at the line (version 0.22)
+
+The user asked what the label shows, because it can be much bigger or smaller than the gap: it
+is the *change* of the gap since the previous sector line. New choice per window, under *Show
+the sector change* in the gear menu (`relFlashShow`, `towerFlashShow`): *the change* (default,
+e.g. `-0.23`) or *the gap at the line* (the gap measured at the sector line, e.g. `+1.42`, like
+F1 at a timing loop). The colour shows the trend in both cases (green good for the driver, red
+bad); changes under 0.05 s still show no label.
