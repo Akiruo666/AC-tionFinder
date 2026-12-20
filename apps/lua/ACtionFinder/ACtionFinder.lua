@@ -585,6 +585,13 @@ local function updateSectorTrends(rows, lengthM)
             local g = gapSeconds(ds, x, y, lengthM)
             if g then
               if not entry then entry = {}; byAhead[y.index] = entry end
+              -- A pass between the two sector lines: before it, the car right behind was
+              -- almost a lap "ahead" on the track (a gap of about a lap time), after it, right
+              -- ahead. Comparing those gave a change of about a lap (-56 s in the user's test),
+              -- so after a pass the measuring starts again. Cars far ahead and real big gains
+              -- (cutting the track) are not affected: no filter on the size of the change.
+              if entry.ds and math.abs(ds - entry.ds) > 0.5 then entry.cur = nil end
+              entry.ds = ds
               entry.prev, entry.cur = entry.cur, g
               entry.at = clock()           -- when this sector line was crossed (for the flash)
             end

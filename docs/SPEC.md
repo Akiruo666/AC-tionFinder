@@ -699,3 +699,15 @@ the sector change* in the gear menu (`relFlashShow`, `towerFlashShow`): *the cha
 e.g. `-0.23`) or *the gap at the line* (the gap measured at the sector line, e.g. `+1.42`, like
 F1 at a timing loop). The colour shows the trend in both cases (green good for the driver, red
 bad); changes under 0.05 s still show no label.
+
+### 11.21 Sector change after a pass (version 0.23)
+
+The user saw −56.09 s for a car that had just been passed and was still right behind. As
+expected in 11.18: before the pass the car right behind was almost a lap "ahead" on the track
+(a gap of about a lap time), after it right ahead. Without a filter on the size (the user's
+choice), the fix is to start the measuring again for that pair after a pass: when the track
+distance to the car ahead jumped by more than half a lap between two sector lines (the car went
+from just behind to just ahead, or back), the previous gap is dropped, so the first trend comes
+at the next sector line. Cars far ahead (practice) and real big gains (cutting the track) are not
+affected. Test: `tests/live_sessions.lua` (largest change after passes 13.0 s, a real closing
+rate in that extreme test; version 0.22 gave 120.6 s).

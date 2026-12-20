@@ -158,6 +158,25 @@ print(string.format('%-45s %d trends, %s', 'trend arrows agree with the speeds',
   (trends > 0 and trendOk) and 'OK' or 'WRONG'))
 if trends == 0 or not trendOk then failures = failures + 1 end
 
+-- A pass must not give a sector change of about a lap time: before the pass the car behind
+-- was almost a lap "ahead" on the track. With constant speeds (up to 30 % apart in this test)
+-- a real change per sector stays well under 20 s; a lap here takes about 90-130 s.
+local sectorTrend = upvalue(upvalue(script.update, 'updateClassification'), 'sectorTrend')
+local worstTrend, pairCount = 0, 0
+for _ = 1, 900 do
+  drive(speeds, 3)
+  for i = 0, N - 1 do
+    for j = 0, N - 1 do
+      local d = i ~= j and sectorTrend(i, j)
+      if d then worstTrend = math.max(worstTrend, math.abs(d)); pairCount = pairCount + 1 end
+    end
+  end
+end
+local passOk = pairCount > 0 and worstTrend < 20
+print(string.format('%-45s %d pair trends, largest %.1f s: %s', 'no lap-sized change after a pass', pairCount,
+  worstTrend, passOk and 'OK' or 'WRONG'))
+if not passOk then failures = failures + 1 end
+
 local wT, tT, nT = checkGaps('gaps with the timing method', 'timing')
 local wE = checkGaps('gaps with the estimate (for comparison)', 'estimate')
 settingsT.gapMethod = 'timing'
