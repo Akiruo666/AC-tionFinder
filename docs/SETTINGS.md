@@ -1,0 +1,154 @@
+# AC-tionFinder – settings
+
+Every setting of the app, per window: what it does and how the choices differ.
+Settings are kept between sessions (CSP `ac.storage`, in
+`Documents\Assetto Corsa\cfg\extension\state\lua`), except *On track / Lap times* in the main
+window, which always starts on *On track*.
+
+**Keep this file up to date:** every change that adds, removes or changes a setting also
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.22**.
+
+The app has three windows, each opened separately from the app bar on the right:
+
+| Window | Where the settings are |
+|---|---|
+| **AC-tionFinder** (main window) | above the table in the *Classification* tab |
+| **AC-tionFinder Tower** | gear icon in the title bar, or a right click on the tower |
+| **AC-tionFinder Relative** | gear icon in the title bar, or a right click on the window |
+
+---
+
+## Settings shared by all windows
+
+These are one setting each: changing it in one window changes it everywhere.
+
+| Setting | Where | Choices | What it does |
+|---|---|---|---|
+| **Time gaps** | main window (top), tower and relative (gear menu) | **Timing** (default) / **Estimate** | How the time between two cars is measured. *Timing*: how long ago the car ahead was at the spot where the car behind is now, like race timing (F1 timing loops, but everywhere on the track). In replays from the replay file (exact, also right after a jump); live from the last ~200 s of driving, with *Estimate* as stand-in until that history is long enough. *Estimate*: distance / current speed of the car behind; reacts to braking and accelerating, so it jumps more (the method up to version 0.15). |
+| **Metres / Feet** | main window | Metres (default) / Feet | Unit of the distances in all windows. With *Feet* the speed column of the tower shows mph. |
+
+---
+
+## Main window (AC-tionFinder)
+
+Tab *Classification*, line(s) above the table:
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **On track / Lap times** | On track (default, always at start) / Lap times | *On track*: every car in the order it is driving now (laps + position in the lap), with the gap to the car ahead (time and distance) and to the leader. *Lap times*: ordered by best lap, like a practice or qualifying classification, with the difference in best lap to the car ahead and to P1. |
+| **Metres / Feet** | | see *Shared settings* |
+| **Tower: Names / Initials** | | Same setting as *Full names / Initials* in the tower menu (see *Tower*). |
+| **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
+| **Trend arrows** | on (default) / off | Arrow next to *Gap ahead*, updated at every sector line. See *Trend arrows* below. |
+| **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (laps since the last stop or change of compound). The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). |
+| **Time gaps** | | see *Shared settings* |
+
+Other tabs (*Jump test*, *Replay file*, *CSP check*) have buttons, not settings: they test
+jumping in the replay, show the replay file with its cars and lap times (stored and calculated
+best lap side by side), and list what this CSP version offers.
+
+Clicking a row follows that car.
+
+---
+
+## Tower (AC-tionFinder Tower)
+
+A minimal classification like on TV: header with lap and race time, then position, livery
+icon, name, tyre and the interval (gap to the car ahead in the classification). The leader's
+row is blue.
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Full names / Initials** | Full names (default) / Initials | *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
+| **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays, the session name in practice/qualifying; **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
+| **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the interval. See *Trend arrows*. |
+| **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
+| … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
+| … **for N s** | 1–10 s (default 3) | How long the label stays. |
+| Extra columns: **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment). |
+| **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) / letter / none | Like *Tyres* in the main window, for the tower only. |
+| **Time gaps** | | see *Shared settings* |
+| **Font size** | `<` `>` 8–32 (default 14) | Text size of the tower; row height, icon and columns follow. |
+| **Auto size** | on (default) / off | *On*: the window gets exactly the size of what it shows (longest name, columns that are on, number of cars). *Off*: drag the window to any size. |
+| **Background** | slider 0–100 % opacity / **Default** | Opacity of the window background; *Default* = CSP's normal background. |
+
+Clicking a row follows that car. The tower hides itself while CSP makes a screenshot (photo
+mode).
+
+---
+
+## Relative (AC-tionFinder Relative)
+
+The cars around the followed car **as they drive on the track now** (up to half a lap ahead
+above, up to half a lap behind below), not in race order. A leader right behind you on the
+track is shown below you, with a negative gap. The followed driver is yellow.
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Cars ahead** / **Cars behind** | `-` `+` 1–5 each (default 3) | How many cars are shown above and below you. |
+| **Full names / Initials** | Full names (default) / Initials | Like the tower, but initials are cut to at most 3 characters (`PVD`, `PVD2`) to keep the window small. |
+| **Race position** | off (default) / on | `P4` in front of the name. |
+| **Livery icon** | on (default) / off | The skin's `livery.png` in front of the name. |
+| **Time** / **Distance** | both on (default) | The time and/or distance between the cars; at least one stays on. `+` for cars ahead, `−` for cars behind. |
+| **Gap to the followed car / Gap to the next car** | to the followed car (default) / to the next car | *To the followed car*: every row shows its gap to you (like AC's realtime app). *To the next car*: every row shows its gap to its neighbour towards you (like the tower): the cars shown add up to your gap. |
+| **Time gaps** | | see *Shared settings* |
+| **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the time, always from **your** point of view. See *Trend arrows*. |
+| **Show the sector change** | on (default) / off | For a few seconds after a sector line a green or red label replaces the time (or the distance when the time is off). See *Sector label*. |
+| … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. |
+| … **for N s** | 1–10 s (default 3) | How long the label stays. |
+| **Click a name to follow that car** | on (default) / off | *Off*: a click in the window does nothing, so no car gets followed by accident while driving. |
+| **Hide cars in the pits** | off (default) / on | *On*: cars in the pit lane are left out, so only cars that are driving are shown (and counted for *Cars ahead/behind*). *Off*: they are shown grey with `(PIT)`. |
+| **Close-car colours** | Only next to the followed car (default) / All cars / Off | Yellow/orange/red row backgrounds for close cars. *Only next to the followed car*: only the car right ahead and right behind, by their gap to you. *All cars*: every row, by the gap shown in that row (with *Gap to the next car* this also shows fights between other cars). *Off*: no colours. |
+| **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) | Like *Tyres* in the main window. |
+| **Laps on these tyres** | off (default) / on | `12L` after the tyre. |
+| **Pit stops** | off (default) / on | `2x` after the tyre (number of stops). |
+| **Font size** | `<` `>` 8–32 (default 14) | Text size; rows and icons follow. |
+| **Auto size** | on (default) / off | *On*: the window takes the size of what it shows, so it grows and shrinks with *Cars ahead/behind*. *Off*: drag it yourself. |
+| **Background** | slider 0–100 % / **Default** | Opacity of the window background. |
+
+The window hides itself while CSP makes a screenshot (photo mode).
+
+---
+
+## Colours and symbols
+
+### Close cars (row background)
+By the gap shown: **red** under 0.2 s or side by side (< 4 m), **orange** under 0.5 s,
+**yellow** up to 1.0 s, **grey** up to 2.0 s, no colour above. Main window and tower: every
+row by its gap to the car ahead. Relative: see *Close-car colours*.
+
+### Lap difference (relative window)
+Name colour and a bar at the left of the row: **white** on the same lap as you, **blue** a car
+one or more laps behind you, **green** a car one or more laps ahead of you. Your own name turns
+blue when a car shown behind you is a lap ahead of you (you are about to be lapped).
+
+### Trend arrows
+Updated only at the sector lines of the track (`sim.lapSplits`; three equal parts when the track
+has none). The **direction** says what the gap did since the previous sector line: **▼ smaller**,
+**▲ bigger**. The **colour** says whether that is **good (green)** or **bad (red)** for the
+driver it is shown for. Changes under 0.05 s get no arrow.
+
+| Window | Seen from | ▼ (gap smaller) | ▲ (gap bigger) |
+|---|---|---|---|
+| Main window, tower | the driver of the row, against the car right ahead **in the classification** | green | red |
+| Relative, car **above** you | you, against that car | green (you close in) | red (it pulls away) |
+| Relative, car **below** you | you, against that car | red (it closes in) | green (you pull away) |
+
+The tower and the relative window often compare different pairs: the tower the car ahead in the
+classification, the relative the cars around you on the track.
+
+### Sector label
+For a few seconds after a sector line: a filled label, **dark text on green** (good for the
+driver, same rule as the arrows) or **white text on red** (bad). With *the change* it shows how
+much the gap changed since the previous sector line (`-0.23`; can be much bigger or smaller
+than the gap itself). With *the gap at the line* it shows the gap measured at the sector line
+(`+1.42`, like F1 at a timing loop). There is no filter: when a car passes you or laps you, the
+change can be about a lap time.
+
+### Tyres
+**S** red, **M** yellow, **H** white, **SS** purple, **US/HS** pink, **I** green, **W** blue,
+other compounds grey. Hovering a row shows the full name of the compound.
+
+### Leader and followed car
+Tower: the leader's row is **blue**; the followed car has a white frame. Relative: the followed
+driver's row is lighter and the name **yellow**.
