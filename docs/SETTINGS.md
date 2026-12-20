@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.22**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.23**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -142,8 +142,9 @@ For a few seconds after a sector line: a filled label, **dark text on green** (g
 driver, same rule as the arrows) or **white text on red** (bad). With *the change* it shows how
 much the gap changed since the previous sector line (`-0.23`; can be much bigger or smaller
 than the gap itself). With *the gap at the line* it shows the gap measured at the sector line
-(`+1.42`, like F1 at a timing loop). There is no filter: when a car passes you or laps you, the
-change can be about a lap time.
+(`+1.42`, like F1 at a timing loop). There is no filter on the size of the change, so real big
+gains (for example from cutting the track) show. Right after a pass between two cars, the
+measuring for that pair starts again: the first label and arrow come at the next sector line.
 
 ### Tyres
 **S** red, **M** yellow, **H** white, **SS** purple, **US/HS** pink, **I** green, **W** blue,
