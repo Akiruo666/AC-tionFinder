@@ -302,6 +302,33 @@ for _ = 1, 400 do
   found = flashesNow()
   if found > 0 then break end
 end
+-- the same moment with 'gap at the line': the label shows the measured gap, not the change
+local texts = {}
+local oldDraw = ui.dwriteDrawText
+ui.dwriteDrawText = function(t) texts[#texts + 1] = t end
+settings.towerFlashShow, settings.relFlashShow = 'gap', 'gap'
+local gapPills = flashesNow()
+local expected = {}
+for _, r in ipairs(cls.rows) do
+  if r.trendGap then expected[#expected + 1] = r.trendGap end
+end
+local shownGap = false
+for _, t in ipairs(texts) do
+  for _, g in ipairs(expected) do
+    if t == string.format('+%.2f', g) or t == string.format('-%.2f', g) then shownGap = true end
+  end
+end
+local changeShown = false
+for _, t in ipairs(texts) do
+  for _, r in ipairs(cls.rows) do
+    if r.trend and t == string.format('%+.2f', r.trend) and r.trendGap and math.abs(r.trend) ~= r.trendGap then changeShown = true end
+  end
+end
+print(string.format('sector flash showing the gap at the line: %d labels, gap shown %s, change shown %s: %s', gapPills,
+  tostring(shownGap), tostring(changeShown), (gapPills > 0 and shownGap and not changeShown) and 'OK' or 'WRONG'))
+settings.towerFlashShow, settings.relFlashShow = 'change', 'change'
+ui.dwriteDrawText = oldDraw
+
 fakeT = fakeT + 4
 local later = flashesNow()
 print(string.format('sector flash: %d shown right after a sector line, %d after 4 s: %s', found, later,

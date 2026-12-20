@@ -135,6 +135,10 @@ local settings = {
   relFlashS = 3,
   towerSectorFlash = false,
   towerFlashS = 3,
+  -- what the label shows: 'change' (since the previous sector line, e.g. -0.23) or 'gap'
+  -- (the gap measured at the sector line, e.g. +1.42; the colour still shows the trend)
+  relFlashShow = 'change',
+  towerFlashShow = 'change',
 }
 
 local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
@@ -143,7 +147,8 @@ local STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 
   'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
   'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
   'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
-  'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS' }
+  'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
+  'relFlashShow', 'towerFlashShow' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 local stored = nil
@@ -596,7 +601,7 @@ local function sectorTrend(behind, ahead)
   local byAhead = sectorGaps[behind]
   local e = byAhead and byAhead[ahead]
   if not e or not e.prev or not e.cur then return nil end
-  return e.cur - e.prev, e.at
+  return e.cur - e.prev, e.at, e.cur
 end
 
 -- Tyre compound of a car: short name (e.g. 'S', 'M', 'H', 'W') and long name, or nil.
@@ -738,7 +743,7 @@ local function updateClassification()
   pcall(updatePitStats, rows)
   pcall(updateSectorTrends, rows, lengthM)
   for _, row in ipairs(rows) do
-    if row.pos > 1 then row.trend, row.trendAt = sectorTrend(row.index, rows[row.pos - 1].index) end
+    if row.pos > 1 then row.trend, row.trendAt, row.trendGap = sectorTrend(row.index, rows[row.pos - 1].index) end
   end
   cls.rows = rows
 
@@ -1245,10 +1250,11 @@ end
 
 -- The sector change shown for a few seconds in place of the gap: returns the text, or nil
 -- when there is nothing to show (no change, too small, or longer ago than `seconds`).
-local function sectorFlash(delta, at, seconds)
+-- `gapText` (optional): shown instead of the change, for the setting 'gap at the line'.
+local function sectorFlash(delta, at, seconds, gapText)
   if not delta or not at or math.abs(delta) < TREND_MIN_S then return nil end
   if clock() - at > seconds then return nil end
-  return string.format('%+.2f', delta)
+  return gapText or string.format('%+.2f', delta)
 end
 
 -- (a filled label reads better than coloured text on a dark label: red text on black was
@@ -1266,14 +1272,18 @@ local function drawFlash(text, right, y, h, size, good, measure, draw)
   draw(text, right - w + 2, good and FLASH_GOOD_TEXT or FLASH_BAD_TEXT)
 end
 
-local function flashSecondsSetting(onKey, secondsKey)
+local function flashSecondsSetting(onKey, secondsKey, showKey)
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
   if ui.menuItem('Show the sector change', settings[onKey], keep) then setSetting(onKey, not settings[onKey]) end
   if ui.itemHovered() then
-    ui.setTooltip('After a sector line the gap shows for a few seconds how much it changed\n'
-      .. 'since the previous sector line (green: good for the driver, red: bad).')
+    ui.setTooltip('After a sector line, a green (good for the driver) or red (bad) label\n'
+      .. 'replaces the gap for a few seconds.')
   end
   if settings[onKey] then
+    if ui.menuItem('  the change (e.g. -0.23)', settings[showKey] == 'change', keep) then setSetting(showKey, 'change') end
+    if ui.itemHovered() then ui.setTooltip('How much the gap changed since the previous sector line.') end
+    if ui.menuItem('  the gap at the line (e.g. +1.42)', settings[showKey] == 'gap', keep) then setSetting(showKey, 'gap') end
+    if ui.itemHovered() then ui.setTooltip('The gap measured at the sector line, like F1 at a timing loop.') end
     ui.text('  for')
     ui.sameLine(110)
     if ui.button('<##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.max(1, settings[secondsKey] - 1)) end
@@ -1953,7 +1963,7 @@ local function towerMenu()
   ui.textColored('Show', DIM)
   if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
   if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
-  flashSecondsSetting('towerSectorFlash', 'towerFlashS')
+  flashSecondsSetting('towerSectorFlash', 'towerFlashS', 'towerFlashShow')
   for _, e in ipairs(TOWER_EXTRAS) do
     if ui.menuItem(e.label, settings[e.key], keep) then setSetting(e.key, not settings[e.key]) end
   end
@@ -2098,7 +2108,8 @@ local function drawTower(dt)
     textAt(labelOf(row), p.x + nameX, ty, colour, fs)
     ui.popClipRect()
 
-    local flash = settings.towerSectorFlash and sectorFlash(row.trend, row.trendAt, settings.towerFlashS) or nil
+    local flash = settings.towerSectorFlash and sectorFlash(row.trend, row.trendAt, settings.towerFlashS,
+      settings.towerFlashShow == 'gap' and row.trendGap and fmtGap(row.trendGap) or nil) or nil
     if flash then
       gap = flash
       drawFlash(flash, p.x + gapRight - 6, p.y, h, fs, row.trend < 0, function(t) return textW(t, fs) end,
@@ -2267,7 +2278,7 @@ local function relativeMenu()
   ui.separator()
   gapMethodSetting()
   if ui.menuItem('Trend arrows (at sector lines)', settings.relTrend, keep) then setSetting('relTrend', not settings.relTrend) end
-  flashSecondsSetting('relSectorFlash', 'relFlashS')
+  flashSecondsSetting('relSectorFlash', 'relFlashS', 'relFlashShow')
   ui.separator()
   tyreSetting('relTyres')
   if ui.menuItem('Laps on these tyres', settings.relTyreAge, keep) then setSetting('relTyreAge', not settings.relTyreAge) end
@@ -2413,10 +2424,10 @@ local function drawRelative(dt)
       end
       -- trend relative to the followed driver: a car ahead of it -> its gap to that car;
       -- a car behind it -> that car's gap to it (smaller is then bad for the driver)
-      local trend, trendAt = nil, nil
+      local trend, trendAt, trendGap = nil, nil, nil
       if not e.me then
-        if e.ds >= 0 then trend, trendAt = sectorTrend(me.index, r.index)
-        else trend, trendAt = sectorTrend(r.index, me.index) end
+        if e.ds >= 0 then trend, trendAt, trendGap = sectorTrend(me.index, r.index)
+        else trend, trendAt, trendGap = sectorTrend(r.index, me.index) end
       end
       if not e.me and trendW > 0 then
         local a = trendW - 6
@@ -2427,7 +2438,8 @@ local function drawRelative(dt)
         local sign = e.ds >= 0 and '+' or '-'
         -- for a few seconds after a sector line: the change instead of the time (or the
         -- distance when the time is not shown)
-        local flash = settings.relSectorFlash and sectorFlash(trend, trendAt, settings.relFlashS) or nil
+        local flash = settings.relSectorFlash and sectorFlash(trend, trendAt, settings.relFlashS,
+          settings.relFlashShow == 'gap' and trendGap and fmtRelTime(trendGap, sign) or nil) or nil
         local good = flash and ((trend < 0) == (e.ds >= 0))
         local function flashAt(right)
           drawFlash(flash, right, p.y, h, fs, good, function(t) return textW(t, fs) end,
