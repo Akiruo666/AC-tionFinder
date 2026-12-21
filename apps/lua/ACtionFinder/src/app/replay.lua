@@ -1,0 +1,305 @@
+-- AC-tionFinder: Jumping in the replay, finding and reading the replay file, laps and lap times from it.
+-- Part of the app split over several files (version 0.24); all parts share one
+-- environment, set up in ACtionFinder.lua: names defined at the top of one part are
+-- visible in the others. Load order: see MODULES in ACtionFinder.lua.
+
+return function(App)
+setfenv(1, App)
+
+-------------------------------------------------------------------------------- jump test
+
+jump = { pending = nil, result = nil, resultGood = nil, lastTarget = nil }
+
+-- Jumps to a replay frame, then follows `carIndex` (if given). The result is checked
+-- in script.update: did the replay frame really move there?
+function jumpToFrame(frame, carIndex)
+  if not replayActive() then
+    jump.result, jump.resultGood = 'No replay is playing.', false
+    return false
+  end
+  if not hasFunction(ac, 'setReplayPosition') then
+    jump.result = 'This CSP version has no ac.setReplayPosition: jumping in the replay is not possible ('
+      .. cspVersion() .. ').'
+    jump.resultGood = false
+    return false
+  end
+  local frames = field(sim, 'replayFrames')
+  frame = math.floor(frame + 0.5)
+  if type(frames) == 'number' and frames > 0 then frame = math.min(frame, frames - 1) end
+  frame = math.max(0, frame)
+  local ok, err = pcall(ac.setReplayPosition, frame, 0)
+  if not ok then
+    jump.result, jump.resultGood = 'ac.setReplayPosition failed: ' .. tostring(err), false
+    return false
+  end
+  resetTracking()
+  jump.lastTarget = frame
+  jump.pending = { target = frame, from = field(sim, 'replayCurrentFrame'), at = clock(), car = carIndex }
+  if carIndex then focusCar(carIndex) end
+  return true
+end
+
+function jumpToTime(seconds, carIndex)
+  local ms = frameMs()
+  if not ms then
+    jump.result, jump.resultGood = 'This CSP version does not tell the replay frame length (sim.replayFrameMs).', false
+    return false
+  end
+  return jumpToFrame(seconds * 1000 / ms, carIndex)
+end
+
+function checkJump()
+  local p = jump.pending
+  if not p then return end
+  local now = field(sim, 'replayCurrentFrame')
+  local elapsed = clock() - p.at
+  local ms = frameMs() or 30
+  local rate = math.abs(field(sim, 'replayPlaybackRate') or 1)
+  -- while playing, the replay moves on after the jump: allow for that
+  local tolerance = 5 + elapsed * 1000 / ms * math.max(rate, 1) * 1.5
+  if type(now) == 'number' and math.abs(now - p.target) <= tolerance and elapsed > 0.1 then
+    local text = string.format('Jump worked: frame %s -> %d (now %d, %.2f s after the call).',
+      tostring(p.from), p.target, now, elapsed)
+    if p.car then
+      local f = focusedCar()
+      if f == p.car then
+        text = text .. ' Following ' .. driverName(p.car) .. '.'
+      else
+        -- the jump may have reset the camera: focus once more
+        focusCar(p.car)
+        text = text .. string.format(' The followed car was %s after the jump, so %s was focused again.',
+          f and driverName(f) or 'none', driverName(p.car))
+      end
+    end
+    jump.result, jump.resultGood, jump.pending = text, true, nil
+  elseif elapsed > 1.5 then
+    jump.result = string.format('Jump did not move the replay: asked frame %d, the replay is at frame %s '
+      .. '(was %s). Try again with the replay paused, and tell which one works.', p.target, tostring(now),
+      tostring(p.from))
+    jump.resultGood, jump.pending = false, nil
+  end
+end
+
+-------------------------------------------------------------------------------- replay file test
+
+REPLAY_DIR = ac.getFolder(ac.FolderID.Replays)
+RACE_INI = ac.getFolder(ac.FolderID.Cfg) .. '/race.ini'
+
+rf = { path = nil, source = nil, status = nil, statusGood = nil, info = nil, loading = false }
+
+function fileExists(path)
+  if hasFunction(io, 'fileExists') then
+    local ok, r = pcall(io.fileExists, path)
+    if ok then return r end
+  end
+  if hasFunction(io, 'exists') then
+    local ok, r = pcall(io.exists, path)
+    if ok then return r end
+  end
+  return true   -- cannot tell: try to read it
+end
+
+-- FILENAME in race.ini can be a bare name, a path relative to the replay folder
+-- (e.g. "temp\name.acreplay") or a full path.
+function resolveReplayPath(name)
+  local path = name
+  if not (name:match('^%a:') or name:match('^[/\\]')) then path = REPLAY_DIR .. '/' .. name end
+  if not fileExists(path) and not path:lower():match('%.acreplay$') and fileExists(path .. '.acreplay') then
+    path = path .. '.acreplay'
+  end
+  return path
+end
+
+function raceIniReplay()
+  local ok, ini = pcall(ac.INIConfig.load, RACE_INI)
+  if not ok or not ini then return nil end
+  local function get(key)
+    local v = ini:get('REPLAY', key, '')
+    if type(v) == 'table' then v = v[1] end
+    return v ~= nil and tostring(v) or ''
+  end
+  local name = get('FILENAME')
+  if name == '' or get('ACTIVE') == '0' then return nil end
+  return name
+end
+
+function findReplay()
+  if hasFunction(ac, 'getReplayFilename') then
+    local ok, name = pcall(ac.getReplayFilename)
+    if ok and type(name) == 'string' and name ~= '' then
+      rf.path, rf.source = name, 'ac.getReplayFilename()'
+      return
+    end
+  end
+  local name = raceIniReplay()
+  if name then
+    rf.path, rf.source = resolveReplayPath(name), 'race.ini [REPLAY] FILENAME = ' .. name
+    return
+  end
+  rf.path, rf.source = nil, nil
+end
+
+-- Lap job: turns the sampled positions of every car into progress along the AI line
+-- (ac.worldCoordinateToTrackProgress) and unwraps it over the laps. Runs in slices of a
+-- few milliseconds per frame (script.update).
+lapJob = nil
+LAP_JOB_BUDGET_S = 0.004
+
+function startLapJob(info, positions)
+  local frames = field(sim, 'replayFrames')
+  if type(frames) == 'number' and frames > 0 and math.abs(frames - info.frames) > 2 then
+    lapData.state = 'failed'
+    lapData.message = string.format('The replay that plays has %d frames, the file %d: not the same replay, '
+      .. 'so the laps from the file are not used.', frames, info.frames)
+    return
+  end
+  if not hasFunction(ac, 'worldCoordinateToTrackProgress') then
+    lapData.state, lapData.message = 'failed', 'This CSP version has no ac.worldCoordinateToTrackProgress ('
+      .. cspVersion() .. ').'
+    return
+  end
+  if hasFunction(ac, 'hasTrackSpline') and not ac.hasTrackSpline() then
+    lapData.state, lapData.message = 'failed', 'This track has no AI line (fast_lane.ai): laps cannot be '
+      .. 'taken from the replay file.'
+    return
+  end
+  local lengthM = field(sim, 'trackLengthM') or 0
+  local count = positions.count
+  lapData.step, lapData.count = positions.step, count
+  -- the moment the field starts moving, for the race time in the tower
+  local okStart, foundStart = pcall(ReplayFile.findStart, positions, positions.step * info.intervalMs / 1000, 15)
+  local startSample = (okStart and type(foundStart) == 'number') and foundStart or nil
+  lapData.startFrame = startSample and startSample * positions.step or nil
+  lapData.state, lapData.percent, lapData.progress = 'computing', 0, {}
+  local cars = {}
+  for index, c in pairs(positions.cars) do cars[#cars + 1] = { index = index, pos = c } end
+  table.sort(cars, function(a, b) return a.index < b.index end)
+
+  lapJob = coroutine.create(function()
+    local v = vec3()
+    local raw = ffi.new('float[?]', count)
+    local total = math.max(1, #cars * count)
+    local doneSamples = 0
+    for _, car in ipairs(cars) do
+      local x, y, z = car.pos.x, car.pos.y, car.pos.z
+      for k = 0, count - 1 do
+        if x[k] == 0 and y[k] == 0 and z[k] == 0 then
+          raw[k] = -1
+        else
+          v:set(x[k], y[k], z[k])
+          raw[k] = ac.worldCoordinateToTrackProgress(v)
+        end
+        if k % 200 == 199 then
+          lapData.percent = (doneSamples + k) / total * 100
+          if clock() > lapData.deadline then coroutine.yield() end
+        end
+      end
+      doneSamples = doneSamples + count
+      local prog = ffi.new('double[?]', count)
+      ReplayFile.unwrapProgress(raw, count, prog, nil, lengthM, 250, startSample)
+      lapData.progress[car.index] = prog
+      lapData.crossings[car.index] = ReplayFile.lapCrossings(prog, count,
+        positions.step * info.intervalMs / 1000)
+    end
+    lapData.percent = 100
+    lapData.positions = positions                     -- kept for the speed (fileSpeedKmh)
+    lapData.sampleS = positions.step * info.intervalMs / 1000
+    lapData.state = 'ready'
+    lapData.message = string.format('Laps from the replay file (%d cars).', #cars)
+  end)
+end
+
+function runLapJob()
+  if not lapJob then return end
+  lapData.deadline = clock() + LAP_JOB_BUDGET_S
+  local ok, err = coroutine.resume(lapJob)
+  if not ok then
+    lapData.state, lapData.message = 'failed', 'Computing the laps failed: ' .. tostring(err)
+    lapJob = nil
+  elseif coroutine.status(lapJob) == 'dead' then
+    lapJob = nil
+  end
+end
+
+function readReplay()
+  if not ReplayFile then
+    rf.status, rf.statusGood = 'The module src/replayfile.lua could not be loaded: ' .. tostring(select(2,
+      pcall(require, 'src/replayfile'))), false
+    return
+  end
+  if not rf.path then
+    rf.status, rf.statusGood = 'No replay file found. Use "Open file...".', false
+    lapData.state, lapData.message = 'failed', 'The replay file was not found (Replay file tab: "Open file...").'
+    return
+  end
+  local path = rf.path
+  rf.info, rf.loading = nil, true
+  lapData.state, lapData.percent, lapData.message, lapData.progress, lapData.startFrame = 'reading', 0, nil, {}, nil
+  lapData.crossings = {}
+  lapData.positions = nil
+  rf.status, rf.statusGood = 'Reading ' .. fileName(path) .. ' ...', nil
+  local t0 = clock()
+  local function done(err, data)
+    rf.loading = false
+    local t1 = clock()
+    if err or type(data) ~= 'string' then
+      rf.status, rf.statusGood = 'Could not read the file: ' .. tostring(err or 'no data'), false
+      lapData.state, lapData.message = 'failed', 'The replay file could not be read: ' .. tostring(err or 'no data')
+      return
+    end
+    local info, perr = ReplayFile.readHeader(data)
+    local t2 = clock()
+    if not info then
+      rf.status, rf.statusGood = 'Not a replay this app can read: ' .. tostring(perr), false
+      lapData.state, lapData.message = 'failed', 'The replay file could not be read: ' .. tostring(perr)
+    else
+      info.sizeMB = #data / 1e6
+      info.loadMs = (t1 - t0) * 1000
+      info.parseMs = (t2 - t1) * 1000
+      local ok, positions = pcall(ReplayFile.readPositions, data, info, lapData.step)
+      info.positionsMs = (clock() - t2) * 1000
+      rf.info = info
+      rf.status, rf.statusGood = string.format('Read %.1f MB in %.0f ms (car list in %.1f ms, positions in %.0f ms).',
+        info.sizeMB, info.loadMs, info.parseMs, info.positionsMs), true
+      if ok then
+        startLapJob(info, positions)
+      else
+        lapData.state, lapData.message = 'failed', 'Reading the positions failed: ' .. tostring(positions)
+      end
+    end
+    data = nil
+    collectgarbage()
+  end
+  if hasFunction(io, 'loadAsync') then
+    rf.async = true
+    local ok, err = pcall(io.loadAsync, path, done)
+    if not ok then done(err, nil) end
+  else
+    rf.async = false
+    local ok, data = pcall(io.load, path)
+    done(not ok and data or nil, ok and data or nil)
+  end
+end
+
+function openReplayDialog()
+  if not hasFunction(os, 'openFileDialog') then
+    rf.status, rf.statusGood = 'This CSP version has no os.openFileDialog.', false
+    return
+  end
+  os.openFileDialog({
+    title = 'Open replay',
+    folder = REPLAY_DIR,
+    fileTypes = { { name = 'Replays', mask = '*.acreplay' } },
+    addAllFilesFileType = true,
+  }, function(err, filename)
+    if err then
+      rf.status, rf.statusGood = 'Could not open the file dialog: ' .. tostring(err), false
+    elseif filename and filename ~= '' then
+      rf.path, rf.source = filename, 'chosen by hand'
+      rf.info = nil
+      readReplay()
+    end
+  end)
+end
+
+end

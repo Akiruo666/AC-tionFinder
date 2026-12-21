@@ -125,12 +125,17 @@ for step = 1, 80 do
   script.windowTowerSettings(0.1)
 end
 -- print the classification (found through the upvalues of script.update)
+-- An internal of the app: a real upvalue of `fn` (e.g. `draw` of a window wrapper), otherwise
+-- the name in the app's shared environment (script._app, see ACtionFinder.lua).
 local function upvalue(fn, name)
-  for i = 1, 200 do
-    local n, v = debug.getupvalue(fn, i)
-    if n == nil then return nil end
-    if n == name then return v end
+  if type(fn) == 'function' then
+    for i = 1, 300 do
+      local n, v = debug.getupvalue(fn, i)
+      if n == nil then break end
+      if n == name then return v end
+    end
   end
+  return script._app[name]
 end
 local cls = upvalue(script.update, 'cls')
 for _, r in ipairs(cls.rows) do

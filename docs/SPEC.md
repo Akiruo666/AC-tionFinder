@@ -711,3 +711,17 @@ from just behind to just ahead, or back), the previous gap is dropped, so the fi
 at the next sector line. Cars far ahead (practice) and real big gains (cutting the track) are not
 affected. Test: `tests/live_sessions.lua` (largest change after passes 13.0 s, a real closing
 rate in that extreme test; version 0.22 gave 120.6 s).
+
+### 11.22 Code split into modules (version 0.24)
+
+The single `ACtionFinder.lua` (2,500 lines) is split into modules per subject and per window
+(layout in the README), chosen by the user over three separate apps: one calculation of the
+race and one set of settings for all windows, while a change to one window stays in its own
+file. The modules run in one shared environment (`setfenv(1, App)`, with `App` falling back to
+the environment of the main file): names defined at the top of a module are visible in the
+others, exactly like the top-level locals of the single file before. The split was done
+mechanically (top-level `local` dropped; no duplicate or global-shadowing names among the 182
+top-level names) and changed no behaviour: the output of `tests/smoke_app.lua` and
+`tests/live_sessions.lua` is identical line by line before and after, also with the main file
+run in its own environment. When `setfenv` or a module is missing, the windows show the problem
+instead of failing silently.

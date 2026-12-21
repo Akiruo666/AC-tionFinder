@@ -1,0 +1,169 @@
+-- AC-tionFinder: Drawing shared by the windows: tyres, trend arrows, sector label, shared menu items.
+-- Part of the app split over several files (version 0.24); all parts share one
+-- environment, set up in ACtionFinder.lua: names defined at the top of one part are
+-- visible in the others. Load order: see MODULES in ACtionFinder.lua.
+
+return function(App)
+setfenv(1, App)
+
+-------------------------------------------------------------------------------- UI
+
+-- Tyre compound colours (F1 style); other compounds grey.
+TYRE_COLOURS = {
+  S = hex('#e53935'), SOFT = hex('#e53935'),
+  M = hex('#fdd835'), MEDIUM = hex('#fdd835'),
+  H = hex('#f5f5f5'), HARD = hex('#f5f5f5'),
+  SS = hex('#ab47bc'), US = hex('#ec407a'), HS = hex('#ec407a'),
+  I = hex('#43a047'), INT = hex('#43a047'),
+  W = hex('#1e88e5'), WET = hex('#1e88e5'), R = hex('#1e88e5'),
+}
+TYRE_OTHER = hex('#9e9e9e')
+TYRE_DISC = rgbm(0.08, 0.08, 0.08, 1)
+
+function tyreColour(short)
+  return short and TYRE_COLOURS[short:upper()] or TYRE_OTHER
+end
+
+-- Letters shown for a compound: the short name, at most 2 characters.
+function tyreLetters(short)
+  if not short then return '?' end
+  return short:sub(1, 2)
+end
+
+function drawLetters(text, x, y, size, colour)
+  if hasFunction(ui, 'dwriteDrawText') and size then
+    ui.dwriteDrawText(text, size, vec2(x, y), colour)
+  else
+    ui.drawText(text, vec2(x, y), colour)
+  end
+end
+
+function lettersWidth(text, size)
+  if hasFunction(ui, 'measureDWriteText') and size then
+    local ok, v = pcall(ui.measureDWriteText, text, size)
+    if ok and v then return v.x, v.y end
+  end
+  local v = ui.measureText(text)
+  return v.x, v.y
+end
+
+-- Draws the tyre of a row in the box (x, y, w, h): a dark disc with a ring in the compound
+-- colour and the letter in it ('icon'), or the letter in the compound colour ('letter').
+-- `size` is the DirectWrite font size, or nil for the normal UI font.
+function drawTyre(mode, short, x, y, w, h, size)
+  if mode == 'off' then return end
+  local colour = tyreColour(short)
+  local letters = tyreLetters(short)
+  if mode == 'icon' then
+    local r = math.floor(math.min(w, h) / 2) - 1
+    local c = vec2(x + w / 2, y + h / 2)
+    ui.drawCircleFilled(c, r, TYRE_DISC, 20)
+    ui.drawCircle(c, r - 1, colour, 20, math.max(2, r * 0.28))
+    local ls = size and math.max(6, math.floor(r * (#letters > 1 and 0.85 or 1.05))) or nil
+    local tw, th = lettersWidth(letters, ls)
+    drawLetters(letters, c.x - tw / 2, c.y - th / 2, ls, colour)
+  else
+    local tw, th = lettersWidth(letters, size)
+    drawLetters(letters, x + (w - tw) / 2, y + (h - th) / 2, size, colour)
+  end
+end
+
+-- Width of the tyre column for a mode at a row height / font size.
+function tyreColumnW(mode, h, size)
+  if mode == 'icon' then return h - 2 + 6 end
+  if mode == 'letter' then return lettersWidth('SS', size) + 10 end
+  return 0
+end
+
+-- Trend arrow: the arrow shows how the gap changed since the previous sector line
+-- (down: smaller, up: bigger), the colour whether that is good for the driver it is
+-- shown for (green) or bad (red). Changes under 0.05 s get no arrow.
+TREND_GOOD = hex('#00e676')
+TREND_BAD = hex('#ff1744')
+TREND_MIN_S = 0.05
+
+function drawTrend(delta, x, y, size, goodWhenSmaller)
+  if not delta or math.abs(delta) < TREND_MIN_S then return end
+  local smaller = delta < 0
+  local colour = (smaller == goodWhenSmaller) and TREND_GOOD or TREND_BAD
+  local w, hgt = size, size * 0.85
+  if smaller then
+    ui.drawTriangleFilled(vec2(x, y), vec2(x + w, y), vec2(x + w / 2, y + hgt), colour)
+  else
+    ui.drawTriangleFilled(vec2(x + w / 2, y), vec2(x + w, y + hgt), vec2(x, y + hgt), colour)
+  end
+end
+
+-- The sector change shown for a few seconds in place of the gap: returns the text, or nil
+-- when there is nothing to show (no change, too small, or longer ago than `seconds`).
+-- `gapText` (optional): shown instead of the change, for the setting 'gap at the line'.
+function sectorFlash(delta, at, seconds, gapText)
+  if not delta or not at or math.abs(delta) < TREND_MIN_S then return nil end
+  if clock() - at > seconds then return nil end
+  return gapText or string.format('%+.2f', delta)
+end
+
+-- (a filled label reads better than coloured text on a dark label: red text on black was
+-- hard to read)
+FLASH_GOOD_BG = hex('#00c853')
+FLASH_BAD_BG = hex('#e53935')
+FLASH_GOOD_TEXT = rgbm(0.02, 0.02, 0.02, 1)
+FLASH_BAD_TEXT = rgbm(1, 1, 1, 1)
+
+-- Draws the flash text right-aligned at `right`: dark text on a green label (good for the
+-- driver) or white text on a red label (bad).
+function drawFlash(text, right, y, h, size, good, measure, draw)
+  local w = measure(text) + 8
+  ui.drawRectFilled(vec2(right - w - 2, y + 2), vec2(right + 2, y + h - 2), good and FLASH_GOOD_BG or FLASH_BAD_BG, 3)
+  draw(text, right - w + 2, good and FLASH_GOOD_TEXT or FLASH_BAD_TEXT)
+end
+
+function flashSecondsSetting(onKey, secondsKey, showKey)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  if ui.menuItem('Show the sector change', settings[onKey], keep) then setSetting(onKey, not settings[onKey]) end
+  if ui.itemHovered() then
+    ui.setTooltip('After a sector line, a green (good for the driver) or red (bad) label\n'
+      .. 'replaces the gap for a few seconds.')
+  end
+  if settings[onKey] then
+    if ui.menuItem('  the change (e.g. -0.23)', settings[showKey] == 'change', keep) then setSetting(showKey, 'change') end
+    if ui.itemHovered() then ui.setTooltip('How much the gap changed since the previous sector line.') end
+    if ui.menuItem('  the gap at the line (e.g. +1.42)', settings[showKey] == 'gap', keep) then setSetting(showKey, 'gap') end
+    if ui.itemHovered() then ui.setTooltip('The gap measured at the sector line, like F1 at a timing loop.') end
+    ui.text('  for')
+    ui.sameLine(110)
+    if ui.button('<##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.max(1, settings[secondsKey] - 1)) end
+    ui.sameLine()
+    ui.text(settings[secondsKey] .. ' s')
+    ui.sameLine()
+    if ui.button('>##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.min(10, settings[secondsKey] + 1)) end
+  end
+end
+
+function trendText(delta)
+  if not delta then return nil end
+  return string.format('Since the previous sector line: %+.2f s', delta)
+end
+
+-- Menu items to choose the time gap method (one setting for all windows).
+function gapMethodSetting()
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Time gaps', DIM)
+  if ui.menuItem('Timing (how long ago the car ahead was here)', settings.gapMethod == 'timing', keep) then
+    setSetting('gapMethod', 'timing')
+  end
+  if ui.menuItem('Estimate (distance / speed, as before)', settings.gapMethod == 'estimate', keep) then
+    setSetting('gapMethod', 'estimate')
+  end
+end
+
+-- Menu items to choose how the tyre is shown.
+function tyreSetting(key)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Tyres', DIM)
+  if ui.menuItem('Tyre icon', settings[key] == 'icon', keep) then setSetting(key, 'icon') end
+  if ui.menuItem('Tyre letter', settings[key] == 'letter', keep) then setSetting(key, 'letter') end
+  if ui.menuItem('No tyres', settings[key] == 'off', keep) then setSetting(key, 'off') end
+end
+
+end

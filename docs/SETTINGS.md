@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.23**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.24**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
