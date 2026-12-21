@@ -1,0 +1,110 @@
+-- AC-tionFinder: All settings and keeping them between sessions (docs/SETTINGS.md).
+-- Part of the app split over several files (version 0.24); all parts share one
+-- environment, set up in ACtionFinder.lua: names defined at the top of one part are
+-- visible in the others. Load order: see MODULES in ACtionFinder.lua.
+
+return function(App)
+setfenv(1, App)
+
+-------------------------------------------------------------------------------- settings
+
+settings = {
+  closeS = 1.0,      -- gap that counts as a real fight (yellow up to here)
+  battleS = 2.0,     -- still in battle (grey up to here)
+  feet = false,      -- distances in feet instead of metres
+  view = 'track',    -- 'track': order on the track with gaps; 'times': ordered by best lap
+  towerInitials = false,  -- tower: initials instead of full names
+  -- tower: header and extra columns (right click on the tower)
+  towerHeader = true,
+  towerLeaderGap = false,
+  towerDistance = false,
+  towerLap = false,
+  towerLastLap = false,
+  towerBestLap = false,
+  towerSpeed = false,
+  towerNumber = false,
+  -- relative window (gear icon or right click)
+  relAhead = 3,          -- cars shown ahead of the followed car (1..5)
+  relBehind = 3,         -- cars shown behind it (1..5)
+  relPosition = false,   -- race position (P4)
+  relIcon = true,        -- livery icon
+  relInitials = false,   -- initials (at most 3 characters) instead of full names
+  relTime = true,
+  relDistance = true,
+  relBgOpacity = -1,     -- background opacity in % (0..100); -1: CSP's default background
+  relGapNext = false,    -- gaps between neighbouring cars instead of to the followed car
+  relHidePit = false,    -- leave out cars in the pit lane: only cars that are driving
+  relCloseColours = 'near', -- yellow/orange/red rows: 'near' (only the cars right ahead of and
+                            -- behind the followed car), 'all' or 'off'
+  towerBgOpacity = -1,   -- tower background opacity, like relBgOpacity
+  towerFont = 14,        -- font size of the tower (8..32)
+  towerAutoSize = true,  -- the tower window takes the size of its content
+  relFont = 14,          -- font size of the relative window
+  relAutoSize = true,    -- the relative window takes the size of its content
+  relClickFollow = true, -- a click on a row of the relative window follows that car
+  -- tyre compound per car: 'icon' (coloured ring with the letter), 'letter' or 'off'
+  clsTyres = 'icon',     -- main window
+  towerTyres = 'icon',
+  relTyres = 'icon',
+  -- time gaps: 'timing' (how long ago the car ahead was at this spot) or 'estimate'
+  -- (distance / speed of the car behind, the method up to version 0.15)
+  gapMethod = 'timing',
+  -- trend arrows (gaining / losing on the car ahead, updated at every sector line)
+  clsTrend = true,
+  towerTrend = true,
+  relTrend = true,
+  -- pit stops and laps on the current tyres
+  clsPitInfo = true,     -- main window: columns Stops and Tyre laps
+  towerPitStops = false, -- tower: extra columns (right click / gear)
+  towerTyreAge = false,
+  relPitStops = false,   -- relative window
+  relTyreAge = false,
+  -- after a sector line the gap shows the change since the previous one for a few seconds
+  relSectorFlash = true,
+  relFlashS = 3,
+  towerSectorFlash = false,
+  towerFlashS = 3,
+  -- what the label shows: 'change' (since the previous sector line, e.g. -0.23) or 'gap'
+  -- (the gap measured at the sector line, e.g. +1.42; the colour still shows the trend)
+  relFlashShow = 'change',
+  towerFlashShow = 'change',
+}
+
+STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
+  'towerLastLap', 'towerBestLap', 'towerSpeed', 'towerNumber', 'relAhead', 'relBehind', 'relPosition', 'relIcon',
+  'relInitials', 'relTime', 'relDistance', 'relBgOpacity', 'relGapNext', 'towerBgOpacity', 'relHidePit', 'relCloseColours',
+  'towerFont', 'towerAutoSize', 'relFont', 'relAutoSize',
+  'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
+  'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
+  'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
+  'relFlashShow', 'towerFlashShow' }
+
+-- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
+stored = nil
+do
+  local layout = {}
+  for _, key in ipairs(STORED_KEYS) do layout[key] = settings[key] end
+  local ok, s = pcall(ac.storage, layout)
+  if ok and s ~= nil then
+    stored = s
+    for _, key in ipairs(STORED_KEYS) do
+      pcall(function()
+        local v = stored[key]
+        if type(v) == type(settings[key]) then settings[key] = v end
+      end)
+    end
+  end
+end
+
+function setSetting(key, value)
+  settings[key] = value
+  if stored then pcall(function() stored[key] = value end) end
+end
+
+function fmtDist(m)
+  if m == nil then return '-' end
+  if settings.feet then return string.format('%.0f ft', m * 3.28084) end
+  return string.format('%.0f m', m)
+end
+
+end

@@ -48,12 +48,17 @@ local now = 0
 os.preciseClock = function() return now end
 script = {}
 dofile('apps/lua/ACtionFinder/ACtionFinder.lua')
+-- An internal of the app: a real upvalue of `fn` (e.g. `draw` of a window wrapper), otherwise
+-- the name in the app's shared environment (script._app, see ACtionFinder.lua).
 local function upvalue(fn, name)
-  for i = 1, 300 do
-    local n, v = debug.getupvalue(fn, i)
-    if n == nil then return nil end
-    if n == name then return v end
+  if type(fn) == 'function' then
+    for i = 1, 300 do
+      local n, v = debug.getupvalue(fn, i)
+      if n == nil then break end
+      if n == name then return v end
+    end
   end
+  return script._app[name]
 end
 local cls = upvalue(script.update, 'cls')
 

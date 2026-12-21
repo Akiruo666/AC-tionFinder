@@ -7,7 +7,7 @@ In-game app for Assetto Corsa (Custom Shaders Patch, Lua) for watching replays:
 
 It is the in-game successor of the Windows program [AC Overtake Finder](https://github.com/Akiruo666/OvertakeFinder), without the replay cutting, track map and charts.
 
-Status: **in development** (version 0.23, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
+Status: **in development** (version 0.24, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Install
 
@@ -45,6 +45,25 @@ open *AC-tionFinder* from the app bar on the right.
   reads it (speed test) and lists its cars, with a check that car N in the file is car N in the game.
 - **CSP check**: which CSP functions and fields this CSP version has. Send a screenshot of this
   tab when something does not work.
+
+## Code layout
+
+`apps/lua/ACtionFinder/ACtionFinder.lua` only loads the modules below, in this order; they share
+one environment, so the three windows use one calculation of the race and one set of settings.
+
+| File | Contents |
+|---|---|
+| `src/app/core.lua` | shared libraries and helpers |
+| `src/app/settings.lua` | settings and keeping them ([docs/SETTINGS.md](docs/SETTINGS.md)) |
+| `src/app/common.lua` | colours of close cars, replay state, following a car |
+| `src/app/race.lua` | classification, lap counting, timing gaps, trends, pit stops |
+| `src/app/replay.lua` | jumping in the replay, the replay file, laps and lap times from it |
+| `src/app/cars.lua` | names, initials, livery per car; hiding for screenshots |
+| `src/app/update.lua` | what runs every frame |
+| `src/ui/draw.lua` | tyres, trend arrows, sector label, shared menu items |
+| `src/ui/window.lua` | background, text size, auto size |
+| `src/windows/main.lua`, `tower.lua`, `relative.lua` | the three windows |
+| `src/replayfile.lua`, `names.lua`, `timing.lua` | replay reader, initials, timing gaps (plain LuaJIT, tested on their own) |
 
 ## Tests outside the game
 
