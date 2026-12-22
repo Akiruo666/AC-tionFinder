@@ -725,3 +725,13 @@ top-level names) and changed no behaviour: the output of `tests/smoke_app.lua` a
 `tests/live_sessions.lua` is identical line by line before and after, also with the main file
 run in its own environment. When `setfenv` or a module is missing, the windows show the problem
 instead of failing silently.
+
+### 11.23 CSP 0.3.2: API calls of type cdata (version 0.25)
+
+With CSP 0.3.2-preview67 the settings said "This CSP version cannot change the font size" and
+"has no ac.setWindowBackground". The check `hasFunction` accepted only `type(...) == 'function'`;
+CSP binds many calls straight to C code through LuaJIT's FFI, which are of type `cdata` (likely
+the cause; not confirmed from the SDK). `hasFunction` now accepts anything callable: functions,
+cdata, and tables or userdata with `__call` (compared by type, because a NULL cdata pointer
+equals nil). DirectWrite is checked again while drawing. The *CSP check* tab lists the kind of
+the API calls the windows need. Test: `tests/test_api_check.lua`.

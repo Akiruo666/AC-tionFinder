@@ -367,6 +367,13 @@ function drawCspCheck()
     ui.textColored('  io.' .. n .. ': ' .. yesNo(hasFunction(io, n)), hasFunction(io, n) and WHITE or WARN)
   end
   ui.textColored('  os.openFileDialog: ' .. yesNo(hasFunction(os, 'openFileDialog')), WHITE)
+  ui.text('Kind of the API calls the windows need (function or cdata = available):')
+  for _, item in ipairs({ { ui, 'ui', 'dwriteDrawText' }, { ui, 'ui', 'measureDWriteText' }, { ui, 'ui', 'pushDWriteFont' },
+    { ac, 'ac', 'setWindowBackground' }, { ac, 'ac', 'setWindowSizeConstraints' }, { ac, 'ac', 'setWindowOpen' },
+    { ac, 'ac', 'isWindowOpen' } }) do
+    local kind = apiKind(item[1], item[3])
+    ui.textColored(string.format('  %s.%s: %s', item[2], item[3], kind), hasFunction(item[1], item[3]) and WHITE or WARN)
+  end
   ui.text('Events used for resetting the lap count:')
   for _, n in ipairs({ 'onReplay', 'onSessionStart', 'onCarJumped', 'onClientConnected', 'onClientDisconnected' }) do
     ui.textColored('  ac.' .. n .. ': ' .. yesNo(events[n]), events[n] and WHITE or WARN)
