@@ -74,6 +74,12 @@ settings = {
   towerFuelLaps = false,
   relFuel = false,       -- relative window
   relFuelLaps = false,
+  -- current lap and sector times (sector count from the track), F1 colours
+  towerCurrentLap = false, -- tower: extra columns
+  towerSectors = false,
+  clsSectors = false,    -- main window: columns Current and S1, S2 ...
+  sectorColours = true,  -- purple / green / yellow (shared by the windows)
+  sectorHoldS = 3,       -- after the line the previous lap's sectors stay this long (1..10 s)
 }
 
 STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
@@ -83,7 +89,8 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
   'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
-  'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps' }
+  'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
+  'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

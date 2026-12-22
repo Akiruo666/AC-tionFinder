@@ -64,6 +64,12 @@ TOWER_EXTRAS = {
   { key = 'towerFuelLaps', title = 'Laps left', label = 'Laps of fuel left', sample = '99.9', text = function(row)
     return fmtFuelLaps(row.fuelLaps)
   end, fuelLaps = true },
+  { key = 'towerCurrentLap', title = 'Current', label = 'Current lap', sample = '9:59.9', text = function(row)
+    return fmtCurrentLap(row.curLapS)
+  end },
+  -- one column per sector of the track (S1, S2 ...), see the expansion in drawTower
+  { key = 'towerSectors', title = 'S', label = 'Sector times', sample = '99.999', text = function() return '' end,
+    sectors = true },
   { key = 'towerNumber', title = 'No.', label = 'Car number', sample = '#999', text = function(row, meta)
     return (type(meta.number) == 'number' and meta.number > 0) and ('#' .. meta.number) or ''
   end },
@@ -121,6 +127,8 @@ function towerMenu()
   ui.separator()
   tyreSetting('towerTyres')
   ui.separator()
+  sectorSettings()
+  ui.separator()
   gapMethodSetting()
 end
 
@@ -172,11 +180,21 @@ function drawTower(dt)
   local width = auto and math.huge or ui.availableSpaceX()
   for _, e in ipairs(TOWER_EXTRAS) do
     if settings[e.key] then
-      local w = math.max(textW(e.sample, fs), textW(e.title, fs)) + 14
-      -- (without auto size only the columns that fit: the interval and a short name first)
-      if auto or nameX + nameW + 8 + tyreW + gapW + extrasW + w <= width then
-        extras[#extras + 1] = { def = e, w = w }
-        extrasW = extrasW + w
+      -- the sector column becomes S1, S2 ... as many as the track has
+      local defs = { e }
+      if e.sectors then
+        defs = {}
+        for k = 1, sectorInfo.n do
+          defs[k] = { title = 'S' .. k, sample = e.sample, sector = k, text = e.text }
+        end
+      end
+      for _, d in ipairs(defs) do
+        local w = math.max(textW(d.sample, fs), textW(d.title, fs)) + 14
+        -- (without auto size only the columns that fit: the interval and a short name first)
+        if auto or nameX + nameW + 8 + tyreW + gapW + extrasW + w <= width then
+          extras[#extras + 1] = { def = d, w = w }
+          extrasW = extrasW + w
+        end
       end
     end
   end
@@ -277,7 +295,10 @@ function drawTower(dt)
     for _, c in ipairs(extras) do
       local text = c.def.text(row, meta)
       x = x + c.w
-      if c.def.fuelLaps then
+      if c.def.sector then
+        drawSectorCell(row.sectorCells and row.sectorCells[c.def.sector], x - 4, p.y, h, colour,
+          function(t) return textW(t, fs) end, function(t, tx, col) textAt(t, tx, ty, col, fs) end)
+      elseif c.def.fuelLaps then
         drawFuelLaps(row.fuelLaps, x - 4, p.y, h, colour, function(t) return textW(t, fs) end,
           function(t, tx, col) textAt(t, tx, ty, col, fs) end)
       elseif text ~= '' then

@@ -287,7 +287,10 @@ print(string.format('trends on %d rows, %d arrows drawn, stops/tyre laps %s: %s'
 settings.towerSectorFlash, settings.towerFlashS = true, 3
 settings.relSectorFlash, settings.relFlashS = true, 3
 local pills = 0
-ui.drawRectFilled = function(p1, p2, c, rounding) if rounding == 3 then pills = pills + 1 end end
+ui.drawRectFilled = function(p1, p2, c, rounding)    -- only the labels of the sector change
+  local A = script._app
+  if rounding == 3 and (c == A.FLASH_GOOD_BG or c == A.FLASH_BAD_BG) then pills = pills + 1 end
+end
 local function flashesNow()                       -- counts the dark pills behind a flash
   pills = 0
   CURSOR = vec2(8, 32); script.windowTower(0.1)
@@ -363,3 +366,33 @@ for _, r in ipairs(cls.rows) do
 end
 print(string.format('lap times from the replay file: %d of %d cars: %s', withTimes, #cls.rows,
   withTimes > 0 and 'OK' or 'WRONG'))
+
+-- Current lap and sector times in a replay (from the replay file): every shown sector is
+-- done before the current replay moment; the windows draw them without errors
+settings.towerCurrentLap, settings.towerSectors, settings.clsSectors = true, true, true
+sim.replayCurrentFrame = 5200
+for i = 0, 5 do
+  local p = lapData.progress[i]
+  if p then cars[i].splinePosition = p[math.floor(5200 / 3)] % 1 end
+end
+fakeT = fakeT + 0.2
+script.update(0.1)
+local App3 = script._app
+local nowS = 5200 * 30 / 1000
+local shown, future, withCurrent, colours = 0, 0, 0, {}
+for _, r in ipairs(cls.rows) do
+  if r.curLapS then withCurrent = withCurrent + 1 end
+  for k = 1, App3.sectorInfo.n do
+    local c = r.sectorCells and r.sectorCells[k]
+    if c then
+      shown = shown + 1
+      if c.at and c.at > nowS + 1e-6 then future = future + 1 end
+      colours[#colours + 1] = string.format('%d.S%d %s %s', r.index, k, App3.fmtSector(c.s), c.colour)
+    end
+  end
+end
+CURSOR = vec2(8, 32); script.windowMain(0.1)
+CURSOR = vec2(8, 32); script.windowTower(0.1)
+print(string.format('replay sectors: %d shown, %d from the future, current lap on %d of %d cars: %s', shown, future,
+  withCurrent, #cls.rows, (shown > 0 and future == 0 and withCurrent > 0) and 'OK' or 'WRONG'))
+print('  ' .. table.concat(colours, ', '))

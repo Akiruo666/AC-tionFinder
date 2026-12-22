@@ -15,6 +15,8 @@ okNames, Names = pcall(require, 'src/names')
 if not okNames then Names = nil end
 okTiming, Timing = pcall(require, 'src/timing')
 if not okTiming then Timing = nil end
+okSectorCalc, SectorCalc = pcall(require, 'src/sectorcalc')
+if not okSectorCalc then SectorCalc = nil end
 
 -------------------------------------------------------------------------------- helpers
 
