@@ -764,3 +764,16 @@ than 120 m/s on average (teleports) are left out. Tests: `tests/test_sectors.lua
 example of two cars and two sectors; crossings), `tests/live_sessions.lua` (exact sector times
 and current lap at constant speeds; the fastest car purple, the others green),
 `tests/smoke_app.lua` (replay: no sector from after the current moment).
+
+### 11.26 Sectors start at the finish line, not at the zero of the AI line (version 0.28)
+
+In the user's replay every car had an S1 of about 0.065 s and four sector columns. The first
+sector line of that track (the finish line) lies a little after the zero of the AI line, and
+0.27 added a line at 0 "because a lap starts at the line": a fake sector of a few metres. Now
+the sectors are exactly the track's lines (`sim.lapSplits`), the lap and *Current* run from the
+first of them (the finish line), and lines before it in the lap get +1 (finish at 0.998, then
+1.30, 1.65), so they run upwards; `sectorcalc.splitCrossings` handles lines past 1. The colours
+of those tiny fake sectors followed the rules (decided when done), which looked random because
+the times were nearly equal. Tests: `tests/test_sectors.lua` (lines 0.02/0.40/0.70 and
+0.98/1.30/1.65 give three sectors of the right length), `tests/live_sessions.lua` (finish line
+after the zero: 3 columns, every sector exact).
