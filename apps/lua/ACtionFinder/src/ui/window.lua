@@ -81,6 +81,8 @@ end
 -- Runs a window function with the DirectWrite font set (Segoe UI), and always pops it.
 function withFont(draw)
   return function(dt)
+    -- checked again while drawing: some CSP versions may offer the functions only later
+    if not DWRITE then DWRITE = hasFunction(ui, 'dwriteDrawText') and hasFunction(ui, 'measureDWriteText') end
     if not DWRITE then return draw(dt) end
     ui.pushDWriteFont('Segoe UI')
     local ok, err = pcall(draw, dt)

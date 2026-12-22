@@ -26,8 +26,29 @@ function field(obj, name)
   return nil
 end
 
+-- True when `tbl[name]` can be called. CSP binds many API calls straight to C code (LuaJIT
+-- FFI): those are of type 'cdata', not 'function' (CSP 0.3.2 reported ui.dwriteDrawText and
+-- ac.setWindowBackground as missing with a check on 'function' only). Callable tables and
+-- userdata (a __call metamethod) count too.
 function hasFunction(tbl, name)
-  return type(tbl) == 'table' and type(tbl[name]) == 'function'
+  if tbl == nil then return false end
+  local ok, v = pcall(function() return tbl[name] end)
+  local t = type(v)                    -- (not `v == nil`: a NULL cdata pointer equals nil)
+  if not ok or t == 'nil' then return false end
+  if t == 'function' or t == 'cdata' then return true end
+  if t == 'table' or t == 'userdata' then
+    local okMt, mt = pcall(getmetatable, v)
+    return okMt and type(mt) == 'table' and mt.__call ~= nil
+  end
+  return false
+end
+
+-- What kind of value an API name is ('function', 'cdata', 'nil' ...), for the CSP check tab.
+function apiKind(tbl, name)
+  if tbl == nil then return 'nil' end
+  local ok, v = pcall(function() return tbl[name] end)
+  if not ok then return 'error' end
+  return type(v)
 end
 
 function cspVersion()
