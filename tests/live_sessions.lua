@@ -77,6 +77,8 @@ local function drive(speeds, lag, useEvent)
       if pendingLap[i] > lag then cars[i].lapCount, pendingLap[i] = completed, 0 end
     end
     cars[i].distanceDrivenSessionKm = math.max(0, p + 0.03) * 3.7
+    -- fuel: 2.5 l per lap from 60 l; car 3 keeps 40 l (an online car whose tank AC does not send)
+    cars[i].fuel = (i == 3) and 40 or (60 - math.max(0, p) * 2.5)
    end
   end
   now = now + 0.1
@@ -279,5 +281,29 @@ settings.relCloseColours = 'near'; script.windowRelative(0.1)
 settings.relHidePit = false
 print(string.format('%-45s %s', 'relative window, hide cars in the pits', hiddenOk and 'OK' or 'WRONG'))
 if not hiddenOk then failures = failures + 1 end
+-- Fuel: litres and laps left (2.5 l per lap measured from lap to lap); car 3's fixed value
+-- counts as unknown; colour thresholds of the laps left
+for _ = 1, 400 do drive(speeds, 3) end
+local App = script._app
+local fuelOk, fuelInfo = true, {}
+for _, r in ipairs(cls.rows) do
+  if r.index == 3 then
+    if r.fuel ~= nil then fuelOk = false end
+  elseif not frozen[r.index] and not r.pit then
+    local expected = (60 - truth[r.index] * 2.5) / 2.5
+    if not r.fuelLaps or math.abs(r.fuelLaps - expected) > 0.05 then fuelOk = false end
+  end
+  fuelInfo[#fuelInfo + 1] = string.format('%d:%s/%s', r.index, App.fmtFuel(r.fuel), App.fmtFuelLaps(r.fuelLaps))
+end
+print(string.format('%-45s %s', 'fuel and laps left (car 3 unknown)', fuelOk and 'OK' or 'WRONG'))
+print('  ' .. table.concat(fuelInfo, ' '))
+if not fuelOk then failures = failures + 1 end
+local L = App.FUEL_LABELS
+local thresholds = { { 6.0, nil }, { 5.9, L.yellow }, { 4.0, L.yellow }, { 3.9, L.orange }, { 2.0, L.orange },
+  { 1.9, L.red }, { 0.3, L.red }, { 25, nil } }
+local colOk = true
+for _, t in ipairs(thresholds) do if App.fuelLabel(t[1]) ~= t[2] then colOk = false end end
+print(string.format('%-45s %s', 'laps left colours (5-4 yellow, 3-2 orange, 1-0 red)', colOk and 'OK' or 'WRONG'))
+if not colOk then failures = failures + 1 end
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

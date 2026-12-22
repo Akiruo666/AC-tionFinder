@@ -140,6 +140,46 @@ function flashSecondsSetting(onKey, secondsKey, showKey)
   end
 end
 
+-- Fuel: litres, and laps the fuel lasts. Under 6 laps the laps get a coloured label:
+-- 5 and 4 yellow, 3 and 2 orange, 1 and 0 red (the user's choice).
+FUEL_LABELS = {
+  yellow = { bg = hex('#fdd835'), text = rgbm(0.05, 0.05, 0.05, 1) },
+  orange = { bg = hex('#fb8c00'), text = rgbm(0.05, 0.05, 0.05, 1) },
+  red = { bg = hex('#e53935'), text = rgbm(1, 1, 1, 1) },
+}
+
+function fmtFuel(litres)
+  if not litres then return '-' end
+  return string.format('%.1f L', litres)
+end
+
+function fmtFuelLaps(laps)
+  if not laps then return '-' end
+  return string.format('%.1f', laps)
+end
+
+function fuelLabel(laps)
+  if not laps then return nil end
+  local n = math.floor(laps)
+  if n >= 6 then return nil end
+  if n >= 4 then return FUEL_LABELS.yellow end
+  if n >= 2 then return FUEL_LABELS.orange end
+  return FUEL_LABELS.red
+end
+
+-- Draws the laps of fuel right-aligned at `right`: plain text, or a coloured label under 6.
+function drawFuelLaps(laps, right, y, h, normalColour, measure, draw)
+  local text = fmtFuelLaps(laps)
+  local label = fuelLabel(laps)
+  local w = measure(text)
+  if label then
+    ui.drawRectFilled(vec2(right - w - 6, y + 2), vec2(right + 2, y + h - 2), label.bg, 3)
+    draw(text, right - w - 2, label.text)
+  else
+    draw(text, right - w - 2, normalColour)
+  end
+end
+
 function trendText(delta)
   if not delta then return nil end
   return string.format('Since the previous sector line: %+.2f s', delta)

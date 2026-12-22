@@ -37,6 +37,7 @@ simClock = 0
 -- Pit stops and tyres per car (see updatePitStats) and the gaps measured at the sector
 -- lines for the trend arrows (see updateSectorTrends).
 pitStats = {}        -- car index -> { stops, fit (progress when the tyres were fitted), ... }
+fuelStats = {}       -- car index -> { last, frozenS, lapFuel, lap, perLap } (see updateFuel)
 sectorGaps = {}      -- car behind -> { [car ahead] = { prev = s, cur = s } }
 lastSector = {}      -- car index -> sector it was in at the last update
 
@@ -46,6 +47,7 @@ function resetTracking()
   lastOnTrack, pitHold, lastPos = {}, {}, {}
   history = {}
   pitStats, sectorGaps, lastSector = {}, {}, {}
+  fuelStats = {}
 end
 
 function markTeleport(index)
@@ -80,6 +82,7 @@ function newDriver(index)
   tracking[index], lastOnTrack[index], pitHold[index], lastPos[index] = nil, nil, nil, nil
   history[index] = nil
   pitStats[index], sectorGaps[index], lastSector[index] = nil, nil, nil
+  fuelStats[index] = nil
   for _, byAhead in pairs(sectorGaps) do byAhead[index] = nil end
 end
 listen('onClientConnected', newDriver)
@@ -255,6 +258,41 @@ end
 -- whether tyres were changed, so every stop and every change of compound starts the tyre age
 -- again. The age is in laps of progress since then (from the moment the app first saw the
 -- car, after a session start or a replay jump).
+-- Fuel in the tank and laps it lasts. CSP gives `car.fuel` for every car, but for other
+-- players online and in replays it is probably not real (AC may not send it): a value that
+-- stays exactly the same for 20 s while the car drives counts as unknown. Fuel per lap: the
+-- game's own estimate when there is one (only the player's car), otherwise measured from lap
+-- to lap (fuel at the line minus fuel at the next line). Refuelling starts the measuring again.
+local FUEL_FROZEN_S = 20
+function updateFuel(rows, dtS)
+  for _, row in ipairs(rows) do
+    local fuel = row.fuelRaw
+    local st = fuelStats[row.index]
+    if not st then st = { frozenS = 0 }; fuelStats[row.index] = st end
+    if type(fuel) == 'number' and fuel > 0 then
+      if st.last and math.abs(fuel - st.last) < 1e-4 then
+        if row.speedKmh > 30 then st.frozenS = st.frozenS + dtS end
+      else
+        st.frozenS = 0
+      end
+      if st.last and fuel > st.last + 0.5 then st.lapFuel = nil end      -- refuelled
+      st.last = fuel
+      local known = st.frozenS < FUEL_FROZEN_S
+      local lap = math.floor(row.progress)
+      if known and st.lap and lap > st.lap then
+        if st.lapFuel and st.lapFuel - fuel > 0.01 then st.perLap = st.lapFuel - fuel end
+        st.lapFuel = fuel
+      end
+      st.lap = lap
+      if known then
+        row.fuel = fuel
+        local perLap = (type(row.fuelPerLapGame) == 'number' and row.fuelPerLapGame > 0) and row.fuelPerLapGame or st.perLap
+        if perLap and perLap > 0 then row.fuelLaps = fuel / perLap end
+      end
+    end
+  end
+end
+
 function updatePitStats(rows)
   for _, row in ipairs(rows) do
     local st = pitStats[row.index]
@@ -419,6 +457,8 @@ function updateClassification()
         lastMs = prev > 0 and prev or nil,
         lapCount = field(car, 'lapCount') or 0,
         tyre = tyreShortName(i),
+        fuelRaw = field(car, 'fuel'),
+        fuelPerLapGame = field(car, 'fuelPerLap'),
         tyreLong = tyreLongName(i),
       }
       rows[#rows + 1] = row
@@ -485,6 +525,7 @@ function updateClassification()
     end
   end
   pcall(updatePitStats, rows)
+  pcall(updateFuel, rows, 0.1)
   pcall(updateSectorTrends, rows, lengthM)
   for _, row in ipairs(rows) do
     if row.pos > 1 then row.trend, row.trendAt, row.trendGap = sectorTrend(row.index, rows[row.pos - 1].index) end

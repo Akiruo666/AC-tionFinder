@@ -735,3 +735,15 @@ the cause; not confirmed from the SDK). `hasFunction` now accepts anything calla
 cdata, and tables or userdata with `__call` (compared by type, because a NULL cdata pointer
 equals nil). DirectWrite is checked again while drawing. The *CSP check* tab lists the kind of
 the API calls the windows need. Test: `tests/test_api_check.lua`.
+
+### 11.24 Fuel and laps left (version 0.26)
+
+For endurance races: litres in the tank (`car.fuel`) and the laps they last, in all three
+windows, each optional (default off). Fuel per lap: `car.fuelPerLap` when the game gives it (only
+the player's car, physics-only), otherwise measured from lap to lap (fuel at the line minus fuel
+at the next line; refuelling, an increase of more than 0.5 l, starts again). Laps left under 6 get
+a coloured label (user's choice): 5 and 4 yellow, 3 and 2 orange, 1 and 0 red. For other players
+online and in replays the game probably gives no real value (AC may not send it, the replay frame
+has no known fuel field): a value that stays exactly the same for 20 s while the car drives faster
+than 30 km/h counts as unknown (`-`). Test: `tests/live_sessions.lua` (2.5 l per lap measured,
+laps left within 0.05; a fixed value is unknown; colour thresholds).
