@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.25**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.26**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -41,6 +41,7 @@ Tab *Classification*, line(s) above the table:
 | **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
 | **Trend arrows** | on (default) / off | Arrow next to *Gap ahead*, updated at every sector line. See *Trend arrows* below. |
 | **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (laps since the last stop or change of compound). The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). |
+| **Fuel** | off (default) / on | Columns *Fuel* (litres in the tank) and *Laps left* (laps the fuel lasts, coloured from 5 laps down, see *Fuel* under *Colours*). |
 | **Time gaps** | | see *Shared settings* |
 
 Other tabs (*Jump test*, *Replay file*, *CSP check*) have buttons, not settings: they test
@@ -65,7 +66,7 @@ row is blue.
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
 | … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
 | … **for N s** | 1–10 s (default 3) | How long the label stays. |
-| Extra columns: **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment). |
+| Extra columns: **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Fuel**, **Laps of fuel left**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment). |
 | **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) / letter / none | Like *Tyres* in the main window, for the tower only. |
 | **Time gaps** | | see *Shared settings* |
 | **Font size** | `<` `>` 8–32 (default 14) | Text size of the tower; row height, icon and columns follow. |
@@ -102,6 +103,8 @@ track is shown below you, with a negative gap. The followed driver is yellow.
 | **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) | Like *Tyres* in the main window. |
 | **Laps on these tyres** | off (default) / on | `12L` after the tyre. |
 | **Pit stops** | off (default) / on | `2x` after the tyre (number of stops). |
+| **Fuel** | off (default) / on | Litres in the tank (`31.2 L`). |
+| **Laps of fuel left** | off (default) / on | Laps the fuel lasts (`12.5`), coloured from 5 laps down, see *Fuel* under *Colours*. |
 | **Font size** | `<` `>` 8–32 (default 14) | Text size; rows and icons follow. |
 | **Auto size** | on (default) / off | *On*: the window takes the size of what it shows, so it grows and shrinks with *Cars ahead/behind*. *Off*: drag it yourself. |
 | **Background** | slider 0–100 % / **Default** | Opacity of the window background. |
@@ -145,6 +148,14 @@ than the gap itself). With *the gap at the line* it shows the gap measured at th
 (`+1.42`, like F1 at a timing loop). There is no filter on the size of the change, so real big
 gains (for example from cutting the track) show. Right after a pass between two cars, the
 measuring for that pair starts again: the first label and arrow come at the next sector line.
+
+### Fuel
+Litres from the game (`car.fuel`). Laps left = litres / fuel per lap: the game's own estimate
+for your car, otherwise measured from one crossing of the line to the next (refuelling starts the
+measuring again). Laps left under 6 get a coloured label: **5 and 4 yellow**, **3 and 2 orange**,
+**1 and 0 red**. For other players online and in replays the game may give no real fuel value: a
+value that stays exactly the same for 20 s while the car drives counts as unknown and shows `-`.
+The *CSP check* tab shows `fuel`, `maxFuel` and `fuelPerLap` of the followed car.
 
 ### Tyres
 **S** red, **M** yellow, **H** white, **SS** purple, **US/HS** pink, **I** green, **W** blue,

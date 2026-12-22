@@ -132,6 +132,9 @@ function relativeMenu()
   tyreSetting('relTyres')
   if ui.menuItem('Laps on these tyres', settings.relTyreAge, keep) then setSetting('relTyreAge', not settings.relTyreAge) end
   if ui.menuItem('Pit stops', settings.relPitStops, keep) then setSetting('relPitStops', not settings.relPitStops) end
+  if ui.menuItem('Fuel', settings.relFuel, keep) then setSetting('relFuel', not settings.relFuel) end
+  if ui.menuItem('Laps of fuel left', settings.relFuelLaps, keep) then setSetting('relFuelLaps', not settings.relFuelLaps) end
+  if ui.itemHovered() then ui.setTooltip('Yellow from 5 laps, orange from 3, red from 1 lap.') end
   ui.separator()
   fontSetting('relFont')
   autoSizeSetting('relAutoSize')
@@ -186,8 +189,10 @@ function drawRelative(dt)
     local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
     local ageW = settings.relTyreAge and textW('99L', fs) + 8 or 0
     local stopsW = settings.relPitStops and textW('9x', fs) + 8 or 0
+    local fuelW = settings.relFuel and textW('99.9 L', fs) + 8 or 0
+    local fuelLapsW = settings.relFuelLaps and textW('99.9', fs) + 12 or 0
     local trendW = settings.relTrend and math.floor(lineH * 0.6) + 6 or 0
-    tyreW = tyreW + ageW + stopsW
+    tyreW = tyreW + ageW + stopsW + fuelW + fuelLapsW
 
     local function labelOf(r, isMe)
       local meta = tower.meta[r.index] or {}
@@ -258,7 +263,7 @@ function drawRelative(dt)
       textAt(labelOf(r, e.me), x, ty, nameColour, fs)
       ui.popClipRect()
       local tx = right
-      local tyreIconW = tyreW - ageW - stopsW
+      local tyreIconW = tyreW - ageW - stopsW - fuelW - fuelLapsW
       if tyreIconW > 0 then
         drawTyre(tyreMode, r.tyre, tx + 3, p.y + 3, tyreIconW - 6, h - 6, DWRITE and fs or nil)
         tx = tx + tyreIconW
@@ -270,6 +275,15 @@ function drawRelative(dt)
       if stopsW > 0 then
         textAt((r.stops or 0) .. 'x', tx + 2, ty, base, fs)
         tx = tx + stopsW
+      end
+      if fuelW > 0 then
+        textAt(fmtFuel(r.fuel), tx + 2, ty, base, fs)
+        tx = tx + fuelW
+      end
+      if fuelLapsW > 0 then
+        drawFuelLaps(r.fuelLaps, tx + fuelLapsW - 4, p.y, h, base, function(t) return textW(t, fs) end,
+          function(t, x2, col) textAt(t, x2, ty, col, fs) end)
+        tx = tx + fuelLapsW
       end
       -- trend relative to the followed driver: a car ahead of it -> its gap to that car;
       -- a car behind it -> that car's gap to it (smaller is then bad for the driver)

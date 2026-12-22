@@ -48,7 +48,9 @@ TIME_COLUMNS = {
   { title = 'Tyre', x = 625, tyre = true },
   { title = 'Stops', x = 670, pitInfo = true },
   { title = 'Tyre laps', x = 715, pitInfo = true },
-  { title = '', x = 790 },
+  { title = 'Fuel', x = 790, fuel = true },
+  { title = 'Laps left', x = 855, fuel = true, fuelLaps = true },
+  { title = '', x = 930 },
 }
 
 function timeRowCells(row)
@@ -63,6 +65,8 @@ function timeRowCells(row)
     '',
     tostring(row.stops or 0),
     row.tyreLaps and (row.tyreLaps .. 'L') or '-',
+    fmtFuel(row.fuel),
+    fmtFuelLaps(row.fuelLaps),
     row.pit and 'PIT' or '',
   }
 end
@@ -78,7 +82,9 @@ COLUMNS = {
   { title = 'Tyre', x = 600, tyre = true },
   { title = 'Stops', x = 645, pitInfo = true },
   { title = 'Tyre laps', x = 690, pitInfo = true },
-  { title = '', x = 765 },
+  { title = 'Fuel', x = 765, fuel = true },
+  { title = 'Laps left', x = 830, fuel = true, fuelLaps = true },
+  { title = '', x = 905 },
 }
 
 function rowCells(row)
@@ -101,6 +107,8 @@ function rowCells(row)
     '',
     tostring(row.stops or 0),
     row.tyreLaps and (row.tyreLaps .. 'L') or '-',
+    fmtFuel(row.fuel),
+    fmtFuelLaps(row.fuelLaps),
     row.pit and 'PIT' or '',
   }
 end
@@ -170,6 +178,12 @@ function drawClassification()
   end
   ui.sameLine(0, 30)
   if ui.checkbox('Pit stops and tyre laps', settings.clsPitInfo) then setSetting('clsPitInfo', not settings.clsPitInfo) end
+  ui.sameLine(0, 30)
+  if ui.checkbox('Fuel', settings.clsFuel) then setSetting('clsFuel', not settings.clsFuel) end
+  if ui.itemHovered() then
+    ui.setTooltip('Fuel in the tank and the laps it lasts (yellow from 5, orange from 3, red from 1 lap).\n'
+      .. 'Other players online and cars in replays may have no real fuel value: then it shows -.')
+  end
   if ui.itemHovered() then
     ui.setTooltip('Stops: times the car stood still in the pit lane.\n'
       .. 'Tyre laps: laps since the last stop or change of compound (the game does not tell\n'
@@ -185,7 +199,8 @@ function drawClassification()
   local cellsOf = byTimes and timeRowCells or rowCells
   local start = ui.getCursor()
   for _, c in ipairs(columns) do
-    if not (c.tyre and settings.clsTyres == 'off') and not (c.pitInfo and not settings.clsPitInfo) then
+    if not (c.tyre and settings.clsTyres == 'off') and not (c.pitInfo and not settings.clsPitInfo)
+        and not (c.fuel and not settings.clsFuel) then
       ui.setCursor(vec2(start.x + c.x, start.y))
       ui.textColored(c.title, DIM)
     end
@@ -205,7 +220,12 @@ function drawClassification()
       for k, c in ipairs(columns) do
         if c.tyre then
           drawTyre(settings.clsTyres, row.tyre, p.x + c.x, p.y, ui.measureText('Tyre').x, h, nil)
-        elseif not (c.pitInfo and not settings.clsPitInfo) then
+        elseif c.fuelLaps then
+          if settings.clsFuel then
+            drawFuelLaps(row.fuelLaps, p.x + c.x + ui.measureText('Laps left').x, p.y, h, colour,
+              function(t) return ui.measureText(t).x end, function(t, x, col) ui.drawText(t, vec2(x, p.y), col) end)
+          end
+        elseif not (c.pitInfo and not settings.clsPitInfo) and not (c.fuel and not settings.clsFuel) then
           ui.setCursor(vec2(p.x + c.x, p.y))
           local text = cells[k]
           if k == 1 and row.index == focused then text = '> ' .. text end
@@ -412,7 +432,7 @@ function drawCspCheck()
     if ok and car then
       ui.text('Followed car (' .. driverName(f) .. '), fields used for the classification:')
       for _, n in ipairs({ 'splinePosition', 'lapCount', 'distanceDrivenSessionKm', 'speedKmh', 'isInPitlane',
-        'isActive', 'bestLapTimeMs', 'previousLapTimeMs', 'racePosition' }) do
+        'isActive', 'bestLapTimeMs', 'previousLapTimeMs', 'racePosition', 'fuel', 'maxFuel', 'fuelPerLap' }) do
         ui.textColored('  car.' .. n .. ': ' .. tostring(field(car, n)), DIM)
       end
     end

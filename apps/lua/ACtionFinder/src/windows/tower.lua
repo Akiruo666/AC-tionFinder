@@ -58,6 +58,12 @@ TOWER_EXTRAS = {
   { key = 'towerTyreAge', title = 'Tyre', label = 'Laps on these tyres', sample = '99L', text = function(row)
     return row.tyreLaps and (row.tyreLaps .. 'L') or '-'
   end },
+  { key = 'towerFuel', title = 'Fuel', label = 'Fuel', sample = '99.9 L', text = function(row)
+    return fmtFuel(row.fuel)
+  end },
+  { key = 'towerFuelLaps', title = 'Laps left', label = 'Laps of fuel left', sample = '99.9', text = function(row)
+    return fmtFuelLaps(row.fuelLaps)
+  end, fuelLaps = true },
   { key = 'towerNumber', title = 'No.', label = 'Car number', sample = '#999', text = function(row, meta)
     return (type(meta.number) == 'number' and meta.number > 0) and ('#' .. meta.number) or ''
   end },
@@ -271,7 +277,12 @@ function drawTower(dt)
     for _, c in ipairs(extras) do
       local text = c.def.text(row, meta)
       x = x + c.w
-      if text ~= '' then textAt(text, x - textW(text, fs) - 6, ty, colour, fs) end
+      if c.def.fuelLaps then
+        drawFuelLaps(row.fuelLaps, x - 4, p.y, h, colour, function(t) return textW(t, fs) end,
+          function(t, tx, col) textAt(t, tx, ty, col, fs) end)
+      elseif text ~= '' then
+        textAt(text, x - textW(text, fs) - 6, ty, colour, fs)
+      end
     end
 
     ui.setCursor(p)

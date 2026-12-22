@@ -68,6 +68,12 @@ settings = {
   -- (the gap measured at the sector line, e.g. +1.42; the colour still shows the trend)
   relFlashShow = 'change',
   towerFlashShow = 'change',
+  -- fuel in the tank and laps it lasts (coloured from 5 laps down)
+  clsFuel = false,       -- main window: columns Fuel and Laps left
+  towerFuel = false,     -- tower: extra columns
+  towerFuelLaps = false,
+  relFuel = false,       -- relative window
+  relFuelLaps = false,
 }
 
 STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'towerDistance', 'towerLap',
@@ -77,7 +83,7 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'relClickFollow', 'clsTyres', 'towerTyres', 'relTyres', 'gapMethod',
   'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
-  'relFlashShow', 'towerFlashShow' }
+  'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil
