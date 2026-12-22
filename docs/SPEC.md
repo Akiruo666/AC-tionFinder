@@ -747,3 +747,20 @@ online and in replays the game probably gives no real value (AC may not send it,
 has no known fuel field): a value that stays exactly the same for 20 s while the car drives faster
 than 30 km/h counts as unknown (`-`). Test: `tests/live_sessions.lua` (2.5 l per lap measured,
 laps left within 0.05; a fixed value is unknown; colour thresholds).
+
+### 11.25 Current lap and sector times (version 0.27)
+
+Columns *Current* and *S1 … Sn* (as many as `sim.lapSplits` has; a 0 is added when the first
+split is not at the line; thirds when the track has none) in the tower (extra columns) and the
+main window (checkbox). Measured by the app for every car, not taken from the game (which has
+no times for online cars in replays): live from the progress history of every car
+(`Timing.timeAt` at every sector line), in replays from the replay file
+(`sectorcalc.splitCrossings`, computed once after the laps, shown only up to the current moment).
+F1 colours (`sectorcalc.colourFor`), decided when a sector is done and kept: purple = as fast as or
+faster than anybody so far in that sector, green = own best, yellow = slower; times within
+0.0005 s count as equal; per session live, from the start of the replay up to now in replays.
+After the line the previous lap's sectors stay `sectorHoldS` seconds (default 3). Sectors faster
+than 120 m/s on average (teleports) are left out. Tests: `tests/test_sectors.lua` (the user's
+example of two cars and two sectors; crossings), `tests/live_sessions.lua` (exact sector times
+and current lap at constant speeds; the fastest car purple, the others green),
+`tests/smoke_app.lua` (replay: no sector from after the current moment).

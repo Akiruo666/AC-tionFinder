@@ -7,7 +7,7 @@ In-game app for Assetto Corsa (Custom Shaders Patch, Lua) for watching replays:
 
 It is the in-game successor of the Windows program [AC Overtake Finder](https://github.com/Akiruo666/OvertakeFinder), without the replay cutting, track map and charts.
 
-Status: **in development** (version 0.26, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
+Status: **in development** (version 0.27, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Install
 
@@ -59,11 +59,12 @@ one environment, so the three windows use one calculation of the race and one se
 | `src/app/race.lua` | classification, lap counting, timing gaps, trends, pit stops |
 | `src/app/replay.lua` | jumping in the replay, the replay file, laps and lap times from it |
 | `src/app/cars.lua` | names, initials, livery per car; hiding for screenshots |
+| `src/app/sectors.lua` | current lap and sector times, F1 colours |
 | `src/app/update.lua` | what runs every frame |
 | `src/ui/draw.lua` | tyres, trend arrows, sector label, shared menu items |
 | `src/ui/window.lua` | background, text size, auto size |
 | `src/windows/main.lua`, `tower.lua`, `relative.lua` | the three windows |
-| `src/replayfile.lua`, `names.lua`, `timing.lua` | replay reader, initials, timing gaps (plain LuaJIT, tested on their own) |
+| `src/replayfile.lua`, `names.lua`, `timing.lua`, `sectorcalc.lua` | replay reader, initials, timing gaps, sector times (plain LuaJIT, tested on their own) |
 
 ## Tests outside the game
 
@@ -77,6 +78,7 @@ luajit tests/test_unwrap.lua
 luajit tests/test_timing.lua
 luajit tests/test_laptimes.lua
 luajit tests/test_api_check.lua
+luajit tests/test_sectors.lua
 ```
 
 The first two print the same car list (Lua reader against the Python reader of AC Overtake

@@ -48,6 +48,7 @@ function resetTracking()
   history = {}
   pitStats, sectorGaps, lastSector = {}, {}, {}
   fuelStats = {}
+  if resetSectorTimes then resetSectorTimes() end
 end
 
 function markTeleport(index)
@@ -83,6 +84,7 @@ function newDriver(index)
   history[index] = nil
   pitStats[index], sectorGaps[index], lastSector[index] = nil, nil, nil
   fuelStats[index] = nil
+  if forgetSectorCar then forgetSectorCar(index) end
   for _, byAhead in pairs(sectorGaps) do byAhead[index] = nil end
 end
 listen('onClientConnected', newDriver)
@@ -526,6 +528,10 @@ function updateClassification()
   end
   pcall(updatePitStats, rows)
   pcall(updateFuel, rows, 0.1)
+  if updateSectorRows then
+    local okS, errS = pcall(updateSectorRows, rows, useFile)
+    if not okS then notice = 'Sector times: ' .. tostring(errS) end
+  end
   pcall(updateSectorTrends, rows, lengthM)
   for _, row in ipairs(rows) do
     if row.pos > 1 then row.trend, row.trendAt, row.trendGap = sectorTrend(row.index, rows[row.pos - 1].index) end

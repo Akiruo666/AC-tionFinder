@@ -204,6 +204,7 @@ function startLapJob(info, positions)
     lapData.percent = 100
     lapData.positions = positions                     -- kept for the speed (fileSpeedKmh)
     lapData.sampleS = positions.step * info.intervalMs / 1000
+    if computeReplaySectors then pcall(computeReplaySectors) end   -- sector times (src/app/sectors.lua)
     lapData.state = 'ready'
     lapData.message = string.format('Laps from the replay file (%d cars).', #cars)
   end)

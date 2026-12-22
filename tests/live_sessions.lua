@@ -281,6 +281,51 @@ settings.relCloseColours = 'near'; script.windowRelative(0.1)
 settings.relHidePit = false
 print(string.format('%-45s %s', 'relative window, hide cars in the pits', hiddenOk and 'OK' or 'WRONG'))
 if not hiddenOk then failures = failures + 1 end
+-- Sector times live (thirds of a lap: the fake game has no sector lines): with a constant
+-- speed every sector takes (1/3 lap) / (laps per second); the current lap time is the progress
+-- in the lap / speed. Colours: the fastest car purple, every other car green (as fast as its
+-- own best, which is equal every lap).
+local App2 = script._app
+local secOk, secInfo, purple, green = true, {}, 0, 0
+for _, r in ipairs(cls.rows) do
+  if not frozen[r.index] and not r.pit and r.sectorCells then
+    local lapsPerS = speeds[r.index] * 10
+    for k = 1, App2.sectorInfo.n do
+      local c = r.sectorCells[k]
+      if c then
+        if math.abs(c.s - (1 / 3) / lapsPerS) > 0.01 then secOk = false end
+        if c.colour == 'purple' then purple = purple + 1 elseif c.colour == 'green' then green = green + 1 end
+      end
+    end
+    local inLap = truth[r.index] - math.floor(truth[r.index])
+    -- (car 9 stood still for its pit stop in this lap: its lap time is longer, as it should)
+    if r.index ~= 9 and (not r.curLapS or (not r.sectorsOfPrevious and math.abs(r.curLapS - inLap / lapsPerS) > 0.2)) then
+      secOk = false
+    end
+    secInfo[#secInfo + 1] = string.format('%d:%s', r.index, App2.fmtCurrentLap(r.curLapS))
+  end
+end
+-- colours over all stored sectors of the race: car 0 (the fastest) purple, the others green
+-- (each lap equal to their own best); none yellow
+purple, green = 0, 0
+local yellow, car0Purple = 0, true
+for car, byLap in pairs(App2.liveSectors) do
+  if not frozen[car] and car ~= 9 then                    -- (car 9 made a pit stop: slow sectors)
+    for _, ks in pairs(byLap) do
+      for _, e in pairs(ks) do
+        if e.colour == 'purple' then purple = purple + 1 elseif e.colour == 'green' then green = green + 1
+        else yellow = yellow + 1 end
+        if car == 0 and e.colour ~= 'purple' then car0Purple = false end
+      end
+    end
+  end
+end
+local colourOk = purple > 0 and green > 0 and car0Purple
+print(string.format('%-45s %s (purple %d, green %d, yellow %d)', 'sector times and current lap live',
+  (secOk and colourOk) and 'OK' or 'WRONG', purple, green, yellow))
+print('  current lap: ' .. table.concat(secInfo, ' '))
+if not (secOk and colourOk) then failures = failures + 1 end
+
 -- Fuel: litres and laps left (2.5 l per lap measured from lap to lap); car 3's fixed value
 -- counts as unknown; colour thresholds of the laps left
 for _ = 1, 400 do drive(speeds, 3) end

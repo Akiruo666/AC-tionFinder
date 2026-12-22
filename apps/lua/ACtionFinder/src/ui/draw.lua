@@ -180,6 +180,63 @@ function drawFuelLaps(laps, right, y, h, normalColour, measure, draw)
   end
 end
 
+-- Sector times and the current lap. F1 colours as a filled label (readable on every row):
+-- purple = fastest of all so far, green = the driver's own best, yellow = slower.
+SECTOR_LABELS = {
+  purple = { bg = hex('#aa00ff'), text = rgbm(1, 1, 1, 1) },
+  green = { bg = hex('#00c853'), text = rgbm(0.05, 0.05, 0.05, 1) },
+  yellow = { bg = hex('#fdd835'), text = rgbm(0.05, 0.05, 0.05, 1) },
+}
+
+-- 28.312, or 1:02.104 for a sector over a minute
+function fmtSector(seconds)
+  if not seconds then return '' end
+  if seconds < 60 then return string.format('%.3f', seconds) end
+  local m = math.floor(seconds / 60)
+  return string.format('%d:%06.3f', m, seconds - m * 60)
+end
+
+-- 1:12.4
+function fmtCurrentLap(seconds)
+  if not seconds then return '-' end
+  local m = math.floor(seconds / 60)
+  return string.format('%d:%04.1f', m, seconds - m * 60)
+end
+
+-- Draws a sector cell right-aligned at `right`: a coloured label (when the colours are on)
+-- or plain text; nothing for a sector not done yet.
+function drawSectorCell(cell, right, y, h, normalColour, measure, draw)
+  if not cell then return end
+  local text = fmtSector(cell.s)
+  local w = measure(text)
+  local label = settings.sectorColours and SECTOR_LABELS[cell.colour] or nil
+  if label then
+    ui.drawRectFilled(vec2(right - w - 6, y + 2), vec2(right + 2, y + h - 2), label.bg, 3)
+    draw(text, right - w - 2, label.text)
+  else
+    draw(text, right - w - 2, normalColour)
+  end
+end
+
+-- Menu items shared by the tower and the main window.
+function sectorSettings()
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  if ui.menuItem('Sector colours (purple / green / yellow)', settings.sectorColours, keep) then
+    setSetting('sectorColours', not settings.sectorColours)
+  end
+  if ui.itemHovered() then
+    ui.setTooltip('Purple: fastest of all so far in that sector. Green: the driver\'s own best.\n'
+      .. 'Yellow: slower than his own best. Decided when the sector is done.')
+  end
+  ui.text('  Previous lap stays')
+  ui.sameLine(150)
+  if ui.button('<##sectorHoldS', vec2(22, 0)) then setSetting('sectorHoldS', math.max(1, settings.sectorHoldS - 1)) end
+  ui.sameLine()
+  ui.text(settings.sectorHoldS .. ' s')
+  ui.sameLine()
+  if ui.button('>##sectorHoldS', vec2(22, 0)) then setSetting('sectorHoldS', math.min(10, settings.sectorHoldS + 1)) end
+end
+
 function trendText(delta)
   if not delta then return nil end
   return string.format('Since the previous sector line: %+.2f s', delta)

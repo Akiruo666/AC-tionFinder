@@ -180,6 +180,13 @@ function drawClassification()
   if ui.checkbox('Pit stops and tyre laps', settings.clsPitInfo) then setSetting('clsPitInfo', not settings.clsPitInfo) end
   ui.sameLine(0, 30)
   if ui.checkbox('Fuel', settings.clsFuel) then setSetting('clsFuel', not settings.clsFuel) end
+  ui.sameLine(0, 30)
+  if ui.checkbox('Current lap and sectors', settings.clsSectors) then setSetting('clsSectors', not settings.clsSectors) end
+  if ui.itemHovered() then
+    ui.setTooltip('The time in the current lap and its sector times (as many sectors as the track has).\n'
+      .. 'Purple: fastest of all, green: own best, yellow: slower. Settings: right click on this box.')
+  end
+  ui.itemPopup(ui.MouseButton and ui.MouseButton.Right or 1, function() sectorSettings() end)
   if ui.itemHovered() then
     ui.setTooltip('Fuel in the tank and the laps it lasts (yellow from 5, orange from 3, red from 1 lap).\n'
       .. 'Other players online and cars in replays may have no real fuel value: then it shows -.')
@@ -203,6 +210,17 @@ function drawClassification()
         and not (c.fuel and not settings.clsFuel) then
       ui.setCursor(vec2(start.x + c.x, start.y))
       ui.textColored(c.title, DIM)
+    end
+  end
+  -- current lap and sectors: right of the other columns, one per sector of the track
+  local sectorX = columns[#columns].x + 45
+  local sectorW = ui.measureText('99.999').x + 14
+  if settings.clsSectors then
+    ui.setCursor(vec2(start.x + sectorX, start.y))
+    ui.textColored('Current', DIM)
+    for k = 1, sectorInfo.n do
+      ui.setCursor(vec2(start.x + sectorX + 60 + (k - 1) * sectorW, start.y))
+      ui.textColored('S' .. k, DIM)
     end
   end
   ui.separator()
@@ -234,6 +252,15 @@ function drawClassification()
             local a = math.floor(h * 0.55)
             drawTrend(row.trend, p.x + c.x + ui.measureText(text).x + 5, p.y + (h - a) / 2 - 1, a, true)
           end
+        end
+      end
+      if settings.clsSectors then
+        ui.setCursor(vec2(p.x + sectorX, p.y))
+        ui.textColored(fmtCurrentLap(row.curLapS), colour)
+        for k = 1, sectorInfo.n do
+          local right = p.x + sectorX + 60 + k * sectorW - 14
+          drawSectorCell(row.sectorCells and row.sectorCells[k], right, p.y, h, colour,
+            function(t) return ui.measureText(t).x end, function(t, x, col) ui.drawText(t, vec2(x, p.y), col) end)
         end
       end
       ui.setCursor(p)
