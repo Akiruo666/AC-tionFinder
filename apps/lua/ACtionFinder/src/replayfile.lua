@@ -13,6 +13,10 @@ local M = {}
 M.CAR_FRAME_SIZE = 256
 M.FRAME_GAP = 20
 M.SUPPORTED_VERSION = 16
+-- CSP 0.3.2 writes a new format ("v2", see the OvertakeFinder docs/v2-format.md): the old header
+-- with version 100 and one empty frame per car, then zstd-compressed chunks. This module reads
+-- only its car list; the positions come from CSP's own reader, ac.ReplayFile() (src/app/replay.lua).
+M.V2_VERSION = 100
 
 -- Offsets inside the 256-byte car frame.
 M.OFF_POSITION = 0      -- 3 x float32, metres (x, y = up, z)
@@ -109,7 +113,8 @@ local function parse(data)
     car.model, car.driver, car.nation, car.team, car.skin = r:string(), r:string(), r:string(), r:string(), r:string()
     car.frameCount = r:u32()
     car.wings = r:u32()
-    if car.frameCount < 2 or car.frameCount > 5000000 or car.wings > 64 then
+    local minCount = (info.version == M.V2_VERSION) and 1 or 2
+    if car.frameCount < minCount or car.frameCount > 5000000 or car.wings > 64 then
       error(string.format('Car %d: frame count %d / wings %d not plausible.', index, car.frameCount, car.wings), 0)
     end
     r:skip(M.FRAME_GAP)
@@ -125,7 +130,11 @@ local function parse(data)
       car.laps[k] = r:u32()
       r:u32()             -- flag
     end
-    car.hasPositions = hasPositions(r.ptr, car.base, car.stride, car.frameCount, 400)
+    if info.version == M.V2_VERSION then
+      car.hasPositions = nil             -- not known from the header: the data is in the chunks
+    else
+      car.hasPositions = hasPositions(r.ptr, car.base, car.stride, car.frameCount, 400)
+    end
     if not minFrames or car.frameCount < minFrames then minFrames = car.frameCount end
     info.cars[#info.cars + 1] = car
   end
@@ -244,7 +253,8 @@ function M.readHeader(data)
   if type(data) ~= 'string' or #data < 16 then return nil, 'The file is empty or too small.' end
   local ok, result = pcall(parse, data)
   if not ok then return nil, tostring(result) end
-  if result.version ~= M.SUPPORTED_VERSION then
+  result.v2 = result.version == M.V2_VERSION
+  if not result.v2 and result.version ~= M.SUPPORTED_VERSION then
     result.warning = string.format('Format version %d has not been tested (only %d has).',
       result.version, M.SUPPORTED_VERSION)
   end

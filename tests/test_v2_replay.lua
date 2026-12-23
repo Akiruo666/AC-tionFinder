@@ -1,0 +1,188 @@
+-- A v2 replay (CSP 0.3.2) through the app, with a fake ac.ReplayFile() that gives the positions
+-- of the OvertakeFinder reader (which matches CSP's own values to within millimetres), and a fake
+-- AI line made from one real lap of a car. Checks that the app reads the replay this way and that
+-- its lap times match the lap times the OvertakeFinder reader finds.
+--   python tests/make_v2_fixture.py <OvertakeFinder> <replay> <fixture folder>
+--   luajit tests/test_v2_replay.lua <fixture folder> <replay>
+local fixture, replayPath = assert(arg[1]), assert(arg[2])
+package.path = 'apps/lua/ACtionFinder/?.lua;' .. package.path
+local ffi = require('ffi')
+
+-- fixture: positions every 30 ms per car
+local cars, names, laps = {}, {}, {}
+local fh = assert(io.open(fixture .. '/info.txt'))
+fh:read('*l')
+for line in fh:lines() do
+  local idx, driver, _, has = line:match('^(%d+)|(.-)|(.-)|(%d)$')
+  idx = tonumber(idx)
+  names[idx] = driver
+  if has == '1' then
+    local f = assert(io.open(fixture .. '/car' .. idx .. '.bin', 'rb'))
+    local data = f:read('*a'); f:close()
+    local n = #data / 12
+    local arr = ffi.new('float[?]', n * 3)
+    ffi.copy(arr, data, #data)
+    cars[idx] = { n = n, p = arr }
+  end
+end
+fh:close()
+for line in io.lines(fixture .. '/laps.txt') do
+  local idx, rest = line:match('^(%d+)%s*(.*)$')
+  local list = {}
+  for ms in rest:gmatch('%d+') do list[#list + 1] = tonumber(ms) end
+  laps[tonumber(idx)] = list
+end
+local frames30 = math.huge
+for _, c in pairs(cars) do frames30 = math.min(frames30, c.n) end
+local duration = (frames30 - 1) * 0.03
+
+local function posAt(c, t)
+  local f = t / 0.03
+  local k = math.max(0, math.min(c.n - 2, math.floor(f)))
+  local w = math.max(0, math.min(1, f - k))
+  local a, b = c.p + 3 * k, c.p + 3 * (k + 1)
+  return a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w
+end
+
+-- fake AI line: car 2's path over one lap (from 300 s until it is back within 3 m), indexed in a
+-- grid of 4 m cells for a fast nearest-point search
+local line, cum = {}, { 0 }
+do
+  local c = cars[2]
+  local t0 = 300
+  local sx, sy, sz = posAt(c, t0)
+  local t = t0
+  repeat
+    local x, y, z = posAt(c, t)
+    line[#line + 1] = { x, y, z }
+    t = t + 0.06
+  until (t - t0 > 40 and (x - sx) ^ 2 + (z - sz) ^ 2 < 9) or t - t0 > 200
+  for i = 2, #line do
+    local a, b = line[i - 1], line[i]
+    cum[i] = cum[i - 1] + math.sqrt((b[1] - a[1]) ^ 2 + (b[3] - a[3]) ^ 2)
+  end
+end
+local lineLength = cum[#cum]
+local grid = {}
+local function cell(x, z) return math.floor(x / 4) .. ':' .. math.floor(z / 4) end
+for i, p in ipairs(line) do
+  local key = cell(p[1], p[3])
+  grid[key] = grid[key] or {}
+  table.insert(grid[key], i)
+end
+local function progressOf(x, z)
+  local best, bi = math.huge, nil
+  local cx, cz = math.floor(x / 4), math.floor(z / 4)
+  for r = 0, 6 do
+    for dx = -r, r do
+      for dz = -r, r do
+        if math.max(math.abs(dx), math.abs(dz)) == r then
+          local list = grid[(cx + dx) .. ':' .. (cz + dz)]
+          if list then
+            for _, i in ipairs(list) do
+              local d = (line[i][1] - x) ^ 2 + (line[i][3] - z) ^ 2
+              if d < best then best, bi = d, i end
+            end
+          end
+        end
+      end
+    end
+    if bi and r >= 1 then break end
+  end
+  if not bi then return -1 end
+  return cum[bi] / lineLength
+end
+
+-- fake game
+function vec2(x, y) return setmetatable({ x = x or 0, y = y or 0 }, { __add = function(a, b) return vec2(a.x + b.x, a.y + b.y) end }) end
+function vec3(x, y, z)
+  return { x = x or 0, y = y or 0, z = z or 0, set = function(self, a, b, c) self.x, self.y, self.z = a, b, c end }
+end
+function rgbm() return {} end
+local sim = { isReplayActive = true, replayFrameMs = 15, replayFrames = math.floor(duration / 0.015),
+  replayCurrentFrame = 0, replayPlaybackRate = 1, carsCount = 26, focusedCar = 0, trackLengthM = lineLength }
+local sampleCalls = 0
+ac = {
+  getSim = function() return sim end,
+  getCar = function(i)
+    local c = cars[i]
+    if not c then return { index = i, isActive = false } end
+    local x, y, z = posAt(c, sim.replayCurrentFrame * 0.015)
+    return { index = i, isActive = true, position = vec3(x, y, z), splinePosition = math.max(0, progressOf(x, z)),
+      lapCount = 0, speedKmh = 120 }
+  end,
+  getDriverName = function(i) return names[i] end,
+  getReplayFilename = function() return replayPath end,
+  getFolder = function() return '/fake' end,
+  FolderID = {},
+  INIConfig = { load = function() return nil end },
+  hasTrackSpline = function() return true end,
+  worldCoordinateToTrackProgress = function(v) return progressOf(v.x, v.z) end,
+  focusCar = function() end,
+  ReplayFile = function()
+    return {
+      info = function() return { duration = duration, interval = 15, cars = (function()
+        local t = {}
+        for i = 0, 25 do t[i + 1] = { driver = names[i] } end
+        return t
+      end)() } end,
+      sample = function(self, i, t)
+        sampleCalls = sampleCalls + 1
+        local c = cars[i]
+        if not c then return nil end
+        local x, y, z = posAt(c, t)
+        return { position = vec3(x, y, z), connected = true }
+      end,
+      close = function() end,
+    }
+  end,
+}
+io.loadAsync = function(path, cb) local f = io.open(path, 'rb'); local d = f:read('*a'); f:close(); cb(nil, d) end
+io.fileExists = function(p) local f = io.open(p, 'rb'); if f then f:close() return true end return false end
+local fakeT = 0
+os.preciseClock = function() return fakeT end
+ui = setmetatable({}, { __index = function() return function() return false end end })
+script = {}
+dofile('apps/lua/ACtionFinder/ACtionFinder.lua')
+local App = script._app
+
+-- run until the laps are ready
+local t0 = os.clock()
+for _ = 1, 200000 do
+  fakeT = fakeT + 0.02
+  script.update(0.02)
+  if App.lapData.state == 'ready' or App.lapData.state == 'failed' then break end
+end
+print(string.format('state %s (%s), %d sample() calls, %.1f s', App.lapData.state, tostring(App.lapData.message),
+  sampleCalls, os.clock() - t0))
+
+-- lap times of the app (all laps, line crossings of the fake AI line) against the reader's
+local failures = (App.lapData.state == 'ready') and 0 or 1
+local endS = duration
+local compared, worst = 0, 0
+for idx, list in pairs(laps) do
+  local cr = App.lapData.crossings[idx]
+  if cr and #list > 2 then
+    local mine = {}
+    local n = 1
+    while cr[n] do
+      if cr[n - 1] and cr[n] - cr[n - 1] > 10 then mine[#mine + 1] = cr[n] - cr[n - 1] end
+      n = n + 1
+    end
+    -- best laps: the app's line (start of the fake AI line) is not the real finish line, so a
+    -- single lap is measured over a shifted stretch; the best lap stays within about a second
+    local bestMine, bestTheirs = math.huge, math.huge
+    for _, v in ipairs(mine) do bestMine = math.min(bestMine, v) end
+    for _, v in ipairs(list) do if v > 10000 then bestTheirs = math.min(bestTheirs, v / 1000) end end
+    local d = math.abs(bestMine - bestTheirs)
+    worst = math.max(worst, d)
+    compared = compared + 1
+    print(string.format('  car %2d %-22s laps %2d (reader %2d)  best %.3f (reader %.3f)', idx, names[idx], #mine, #list,
+      bestMine, bestTheirs))
+    if math.abs(#mine - #list) > 1 then failures = failures + 1 end
+  end
+end
+if compared == 0 or worst > 1.0 then failures = failures + 1 end
+print(string.format('%d cars compared, largest best-lap difference %.3f s', compared, worst))
+print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
+os.exit(failures == 0 and 0 or 1)
