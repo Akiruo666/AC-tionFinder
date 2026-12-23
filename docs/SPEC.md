@@ -809,3 +809,15 @@ reader, within millimetres of CSP's own values) on the user's Knockhill replay (
 all cars read (482,040 sample() calls), lap counts within one and best laps within 0.26 s of the
 reader's (the fake AI line of the test starts elsewhere than the finish line).
 Later, for the overtakes/battles search: `file:events()` has teleports and contacts.
+
+### 11.29 ac.ReplayFile() samples are read as C structs too (version 0.31)
+
+In the game 0.30 said "ac.ReplayFile() gave no positions for any car": CSP opened the replay, but
+the app only accepted a Lua table from `sample()`, and CSP's API returns a C struct (cdata). The
+tower then fell back to the game's live laps (online cars stay on lap 1, the order wrong after a
+jump: the user's car first, because it was the only one with a lap count). Fields are now read
+with `pcall` from a table or a struct (`position`, else `pos`, else the sample itself if it has
+x/y/z; `connected == false` still means no data). If still no car has positions, the message says
+what `sample()` gave (type, fields, `position`). Test: `tests/test_v2_replay.lua` now fakes
+`sample()` as a C struct by default (`table` as a third argument for the old fake); with the 0.30
+code it fails with the user's message, with 0.31 all 15 cars are read.

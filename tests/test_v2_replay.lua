@@ -3,10 +3,14 @@
 -- AI line made from one real lap of a car. Checks that the app reads the replay this way and that
 -- its lap times match the lap times the OvertakeFinder reader finds.
 --   python tests/make_v2_fixture.py <OvertakeFinder> <replay> <fixture folder>
---   luajit tests/test_v2_replay.lua <fixture folder> <replay>
+--   luajit tests/test_v2_replay.lua <fixture folder> <replay> [table|cdata]
+-- With cdata (the default) sample() returns a C struct, as CSP's API usually does; 0.30 only
+-- accepted a Lua table and found no positions in the game.
 local fixture, replayPath = assert(arg[1]), assert(arg[2])
+local kind = arg[3] or 'cdata'
 package.path = 'apps/lua/ACtionFinder/?.lua;' .. package.path
 local ffi = require('ffi')
+ffi.cdef('typedef struct { float x, y, z; } fake_vec3; typedef struct { fake_vec3 position; fake_vec3 velocity; bool connected; } fake_sample;')
 
 -- fixture: positions every 30 ms per car
 local cars, names, laps = {}, {}, {}
@@ -131,6 +135,11 @@ ac = {
         local c = cars[i]
         if not c then return nil end
         local x, y, z = posAt(c, t)
+        if kind == 'cdata' then
+          local s = ffi.new('fake_sample')
+          s.position.x, s.position.y, s.position.z, s.connected = x, y, z, true
+          return s
+        end
         return { position = vec3(x, y, z), connected = true }
       end,
       close = function() end,
@@ -153,6 +162,7 @@ for _ = 1, 200000 do
   script.update(0.02)
   if App.lapData.state == 'ready' or App.lapData.state == 'failed' then break end
 end
+print('sample() returns ' .. kind)
 print(string.format('state %s (%s), %d sample() calls, %.1f s', App.lapData.state, tostring(App.lapData.message),
   sampleCalls, os.clock() - t0))
 
