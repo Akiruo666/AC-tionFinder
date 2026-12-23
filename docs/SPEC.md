@@ -777,3 +777,13 @@ of those tiny fake sectors followed the rules (decided when done), which looked 
 the times were nearly equal. Tests: `tests/test_sectors.lua` (lines 0.02/0.40/0.70 and
 0.98/1.30/1.65 give three sectors of the right length), `tests/live_sessions.lua` (finish line
 after the zero: 3 columns, every sector exact).
+
+### 11.27 Sector lines close together are merged (version 0.29)
+
+At the start of the user's replay S1 was still 0.1–0.3 s with four columns: the track itself
+seems to have two sector lines a few metres apart at the finish (not confirmed: the *CSP check*
+tab now shows `sim.lapSplits` and the lines the app uses). `lapSplits()` keeps CSP's order (the
+first is the finish line) but drops a line closer than 1 % of a lap (`SPLIT_MIN_GAP`, in either
+direction around the lap) to a line kept before it. This also applies to the trend arrows, which
+use the same lines. Test: `tests/live_sessions.lua` (0/0.002/0.33/0.66 → 0/0.33/0.66 and three
+sectors without a tiny one; 0.998/0.0005/0.30/0.65 → 0.998/0.30/0.65).

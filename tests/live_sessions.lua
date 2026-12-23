@@ -350,6 +350,39 @@ if not fakeOk then failures = failures + 1 end
 App2.lapSplits = realSplits
 App2.resetSectorTimes()
 
+-- Two sector lines a few metres apart at the finish (the user's replay: 4 columns, a first
+-- "sector" of 0.1 s): the second one is dropped, also across the zero of the AI line
+local realRaw = App2.rawLapSplits
+local cases = {
+  { { 0, 0.002, 0.33, 0.66 }, '0.0000 0.3300 0.6600' },
+  { { 0.998, 0.0005, 0.30, 0.65 }, '0.9980 0.3000 0.6500' },
+  { { 0.02, 0.40, 0.70 }, '0.0200 0.4000 0.7000' },
+  {{}, '0.0000 0.3333 0.6667' },
+}
+local splitOk, splitInfo = true, {}
+for _, c in ipairs(cases) do
+  App2.rawLapSplits = function() return c[1] end
+  local t = {}
+  for i, v in ipairs(App2.lapSplits()) do t[i] = string.format('%.4f', v) end
+  local got = table.concat(t, ' ')
+  if got ~= c[2] then splitOk = false end
+  splitInfo[#splitInfo + 1] = got
+end
+-- and the sectors with the first case: 3 columns, no tiny sector
+App2.rawLapSplits = function() return { 0, 0.002, 0.33, 0.66 } end
+App2.resetSectorTimes()
+for _ = 1, 1500 do drive(speeds, 3) end
+local tiny = 0
+for car, byLap in pairs(App2.liveSectors) do
+  for _, ks in pairs(byLap) do for _, e in pairs(ks) do if e.s < 5 then tiny = tiny + 1 end end end
+end
+splitOk = splitOk and App2.sectorInfo.n == 3 and tiny == 0
+print(string.format('%-45s %s: %s', 'sector lines close together merged', table.concat(splitInfo, ' | '),
+  splitOk and 'OK' or 'WRONG'))
+if not splitOk then failures = failures + 1 end
+App2.rawLapSplits = realRaw
+App2.resetSectorTimes()
+
 -- Fuel: litres and laps left (2.5 l per lap measured from lap to lap); car 3's fixed value
 -- counts as unknown; colour thresholds of the laps left
 for _ = 1, 400 do drive(speeds, 3) end

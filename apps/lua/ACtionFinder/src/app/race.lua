@@ -322,13 +322,34 @@ function updatePitStats(rows)
 end
 
 -- Sector lines of the track (normalised positions), from CSP; thirds when unknown.
-function lapSplits()
+-- The sector lines exactly as CSP gives them (for the CSP check tab), or an empty table.
+function rawLapSplits()
   local out = {}
-  local ok = pcall(function()
+  pcall(function()
     local splits = sim.lapSplits
     for k = 0, #splits - 1 do out[#out + 1] = splits[k] end
   end)
-  if not ok or #out == 0 then out = { 0, 1 / 3, 2 / 3 } end
+  return out
+end
+
+-- A line closer than this to a line kept before it (in either direction around the lap) is
+-- dropped: some tracks have two lines a few metres apart at the finish, which made a "sector"
+-- of 0.1 s (the user's replay: 4 columns, S1 0.065 / 0.1-0.3 s).
+SPLIT_MIN_GAP = 0.01
+
+-- The sector lines used by the app: CSP's order (the first is the finish line), lines that
+-- nearly coincide with an earlier one dropped; thirds when the track has none.
+function lapSplits()
+  local out = {}
+  for _, v in ipairs(rawLapSplits()) do
+    local near = false
+    for _, kept in ipairs(out) do
+      local d = math.abs(v - kept) % 1
+      if math.min(d, 1 - d) < SPLIT_MIN_GAP then near = true end
+    end
+    if not near then out[#out + 1] = v end
+  end
+  if #out == 0 then out = { 0, 1 / 3, 2 / 3 } end
   return out
 end
 
