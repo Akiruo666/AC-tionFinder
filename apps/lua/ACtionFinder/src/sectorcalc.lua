@@ -12,11 +12,12 @@ local M = {}
 function M.splitCrossings(prog, count, sampleS, splits)
   local out = {}
   local prevP, prevK = nil, nil
+  local sMin, sMax = splits[1], splits[#splits]          -- (splits may run past 1, e.g. 0.998, 1.30)
   for k = 0, count - 1 do
     local p = prog[k]
     if p == p then
       if prevP ~= nil and p > prevP then
-        for n = math.floor(prevP), math.floor(p) do
+        for n = math.floor(prevP - sMax), math.floor(p - sMin) do
           for s = 1, #splits do
             local target = n + splits[s]
             if target > prevP and target <= p then

@@ -326,6 +326,30 @@ print(string.format('%-45s %s (purple %d, green %d, yellow %d)', 'sector times a
 print('  current lap: ' .. table.concat(secInfo, ' '))
 if not (secOk and colourOk) then failures = failures + 1 end
 
+-- A track whose finish line is a little after the zero of the AI line (lines 0.02 / 0.40 /
+-- 0.70): three real sectors of 0.38 / 0.30 / 0.32 laps, no fake first sector of a few metres
+local realSplits = App2.lapSplits
+App2.lapSplits = function() return { 0.02, 0.40, 0.70 } end
+App2.resetSectorTimes()
+for _ = 1, 1500 do drive(speeds, 3) end
+local lens, fakeOk, cnt = { 0.38, 0.30, 0.32 }, true, 0
+for _, r in ipairs(cls.rows) do
+  if not frozen[r.index] and r.index ~= 9 then
+    for lap, ks in pairs(App2.liveSectors[r.index] or {}) do
+      for k, e in pairs(ks) do
+        cnt = cnt + 1
+        if math.abs(e.s - lens[k] / (speeds[r.index] * 10)) > 0.01 then fakeOk = false end
+      end
+    end
+  end
+end
+fakeOk = fakeOk and cnt > 0 and App2.sectorInfo.n == 3
+print(string.format('%-45s %d sectors, %d columns: %s', 'finish line after the zero of the AI line', cnt,
+  App2.sectorInfo.n, fakeOk and 'OK' or 'WRONG'))
+if not fakeOk then failures = failures + 1 end
+App2.lapSplits = realSplits
+App2.resetSectorTimes()
+
 -- Fuel: litres and laps left (2.5 l per lap measured from lap to lap); car 3's fixed value
 -- counts as unknown; colour thresholds of the laps left
 for _ = 1, 400 do drive(speeds, 3) end

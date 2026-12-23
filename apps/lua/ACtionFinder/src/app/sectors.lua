@@ -40,9 +40,18 @@ local function plausible(splits, k, seconds)
   return fraction * L / seconds <= MAX_SECTOR_MS
 end
 
+-- The sector lines exactly as the track has them; the first one is the finish line, where a
+-- lap starts (not the zero of the AI line: on some tracks the line is a little after it, and
+-- adding a line at 0 made a fake first sector of a few metres, 0.065 s in the user's test).
+-- Lines before the first one in the lap (e.g. finish at 0.998, then 0.30, 0.65) get +1, so they
+-- run upwards from the finish line: 0.998, 1.30, 1.65.
 local function currentSplits()
-  local splits = lapSplits()
-  if splits[1] ~= 0 then table.insert(splits, 1, 0) end      -- a lap starts at the line
+  local raw = lapSplits()
+  local splits = {}
+  for k, v in ipairs(raw) do
+    splits[k] = (k > 1 and v < raw[1]) and v + 1 or v
+  end
+  table.sort(splits)
   return splits
 end
 
@@ -125,7 +134,7 @@ function updateSectorRows(rows, useFile)
   for _, row in ipairs(rows) do
     local p = row.tprog or row.progress
     if p and p == p then
-      local lap = math.floor(p)
+      local lap = math.floor(p - splits[1])        -- laps run from finish line to finish line
       local lineT
       if useFile then
         local cr = replayCrossings[row.index]
