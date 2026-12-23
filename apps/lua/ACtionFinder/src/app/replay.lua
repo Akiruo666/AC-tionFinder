@@ -227,6 +227,40 @@ end
 -- (a whole number of replay frames), in slices with a percentage, into the same arrays the v16
 -- reader makes; then the same lap job runs. A sample of a car that is not connected counts as
 -- "no data" (0, 0, 0).
+-- Reads a field of what ac.ReplayFile() returns, a Lua table or a C struct (cdata), or nil.
+local function v2Field(obj, key)
+  if obj == nil then return nil end
+  local ok, v = pcall(function() return obj[key] end)
+  if ok then return v end
+  return nil
+end
+
+-- x, y, z of a sample (sample.position, or the sample itself if it is a vector), or nil
+local function v2Position(s)
+  local p = v2Field(s, 'position') or v2Field(s, 'pos')
+  if p == nil and v2Field(s, 'x') ~= nil then p = s end
+  local x, y, z = tonumber(v2Field(p, 'x')), tonumber(v2Field(p, 'y')), tonumber(v2Field(p, 'z'))
+  if not x or not y or not z then return nil end
+  return x, y, z
+end
+
+-- A short description of what sample() gave, for the message when no positions were found.
+local function v2Describe(file, car, t)
+  local ok, s = pcall(file.sample, file, car, t)
+  if not ok then return 'sample(' .. car .. ', ' .. t .. ') failed: ' .. tostring(s) end
+  local text = 'sample(' .. car .. ', ' .. string.format('%.0f', t) .. ') gave ' .. type(s)
+  local keys = {}
+  if type(s) == 'table' then
+    for k in pairs(s) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    text = text .. ' {' .. table.concat(keys, ', ') .. '}'
+  else
+    text = text .. ' ' .. tostring(s)
+  end
+  local p = v2Field(s, 'position')
+  return text .. ', position = ' .. tostring(p) .. ' (' .. type(p) .. ')'
+end
+
 function startV2Job(info)
   if not hasFunction(ac, 'ReplayFile') then
     lapData.state, lapData.message = 'failed', 'This replay has the new format of CSP 0.3.2; reading it needs '
@@ -261,10 +295,12 @@ function startV2Job(info)
       local any = false
       for k = 0, count - 1 do
         local ok, s = pcall(file.sample, file, i, k * sampleS)
-        local p = ok and type(s) == 'table' and s.position or nil
-        if p and s.connected ~= false and (p.x ~= 0 or p.z ~= 0) then
-          x[k], y[k], z[k] = p.x, p.y, p.z
-          any = true
+        if ok and s ~= nil and v2Field(s, 'connected') ~= false then
+          local px, py, pz = v2Position(s)
+          if px and (px ~= 0 or pz ~= 0) then
+            x[k], y[k], z[k] = px, py, pz
+            any = true
+          end
         end
         if k % 200 == 199 then
           lapData.percent = (i * count + k) / total * 100
@@ -273,13 +309,15 @@ function startV2Job(info)
       end
       if any then positions.cars[i] = { x = x, y = y, z = z } end
     end
-    pcall(function() file:close() end)
     local n = 0
     for _ in pairs(positions.cars) do n = n + 1 end
     if n == 0 then
-      lapData.state, lapData.message = 'failed', 'ac.ReplayFile() gave no positions for any car.'
+      lapData.state, lapData.message = 'failed', 'ac.ReplayFile() gave no positions for any car ('
+        .. v2Describe(file, 0, duration / 2) .. ').'
+      pcall(function() file:close() end)
       return
     end
+    pcall(function() file:close() end)
     -- the same lap job as for v16 replays (it replaces this job)
     startLapJob({ v2 = true, frames = count * step, intervalMs = ms }, positions)
   end)
