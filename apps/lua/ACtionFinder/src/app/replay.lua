@@ -147,7 +147,7 @@ LAP_JOB_BUDGET_S = 0.004
 
 function startLapJob(info, positions)
   local frames = field(sim, 'replayFrames')
-  if type(frames) == 'number' and frames > 0 and math.abs(frames - info.frames) > 2 then
+  if not info.v2 and type(frames) == 'number' and frames > 0 and math.abs(frames - info.frames) > 2 then
     lapData.state = 'failed'
     lapData.message = string.format('The replay that plays has %d frames, the file %d: not the same replay, '
       .. 'so the laps from the file are not used.', frames, info.frames)
@@ -222,6 +222,69 @@ function runLapJob()
   end
 end
 
+-- v2 replays (CSP 0.3.2): the positions come from CSP's own reader, ac.ReplayFile() (the
+-- format is zstd-compressed, which LuaJIT cannot unpack). Every car is sampled about every 90 ms
+-- (a whole number of replay frames), in slices with a percentage, into the same arrays the v16
+-- reader makes; then the same lap job runs. A sample of a car that is not connected counts as
+-- "no data" (0, 0, 0).
+function startV2Job(info)
+  if not hasFunction(ac, 'ReplayFile') then
+    lapData.state, lapData.message = 'failed', 'This replay has the new format of CSP 0.3.2; reading it needs '
+      .. 'ac.ReplayFile(), which this CSP version does not have (' .. cspVersion() .. ').'
+    return
+  end
+  local okOpen, file, err = pcall(ac.ReplayFile)
+  if not okOpen or not file then
+    lapData.state, lapData.message = 'failed', 'CSP could not open the replay (new format): '
+      .. tostring(okOpen and err or file)
+    return
+  end
+  local okInfo, fileInfo = pcall(function() return file:info() end)
+  local duration = okInfo and type(fileInfo) == 'table' and tonumber(fileInfo.duration) or nil
+  if not duration or duration <= 0 then
+    lapData.state, lapData.message = 'failed', 'CSP gives no length for this replay (ac.ReplayFile():info()).'
+    pcall(function() file:close() end)
+    return
+  end
+  local ms = frameMs() or info.intervalMs
+  local step = math.max(1, math.floor(90 / ms + 0.5))
+  local sampleS = step * ms / 1000
+  local count = math.floor(duration / sampleS) + 1
+  local carCount = (okInfo and type(fileInfo.cars) == 'table' and #fileInfo.cars > 0) and #fileInfo.cars or info.numCars
+  info.v2Duration, info.v2Cars = duration, carCount
+  lapData.state, lapData.percent = 'reading', 0
+  lapJob = coroutine.create(function()
+    local positions = { step = step, count = count, cars = {} }
+    local total = math.max(1, carCount * count)
+    for i = 0, carCount - 1 do
+      local x, y, z = ffi.new('float[?]', count), ffi.new('float[?]', count), ffi.new('float[?]', count)
+      local any = false
+      for k = 0, count - 1 do
+        local ok, s = pcall(file.sample, file, i, k * sampleS)
+        local p = ok and type(s) == 'table' and s.position or nil
+        if p and s.connected ~= false and (p.x ~= 0 or p.z ~= 0) then
+          x[k], y[k], z[k] = p.x, p.y, p.z
+          any = true
+        end
+        if k % 200 == 199 then
+          lapData.percent = (i * count + k) / total * 100
+          if clock() > lapData.deadline then coroutine.yield() end
+        end
+      end
+      if any then positions.cars[i] = { x = x, y = y, z = z } end
+    end
+    pcall(function() file:close() end)
+    local n = 0
+    for _ in pairs(positions.cars) do n = n + 1 end
+    if n == 0 then
+      lapData.state, lapData.message = 'failed', 'ac.ReplayFile() gave no positions for any car.'
+      return
+    end
+    -- the same lap job as for v16 replays (it replaces this job)
+    startLapJob({ v2 = true, frames = count * step, intervalMs = ms }, positions)
+  end)
+end
+
 function readReplay()
   if not ReplayFile then
     rf.status, rf.statusGood = 'The module src/replayfile.lua could not be loaded: ' .. tostring(select(2,
@@ -238,6 +301,7 @@ function readReplay()
   lapData.state, lapData.percent, lapData.message, lapData.progress, lapData.startFrame = 'reading', 0, nil, {}, nil
   lapData.crossings = {}
   lapData.positions = nil
+  lapData.step = 3                     -- every 3rd frame (v16); v2 replays choose their own step
   rf.status, rf.statusGood = 'Reading ' .. fileName(path) .. ' ...', nil
   local t0 = clock()
   local function done(err, data)
@@ -253,6 +317,14 @@ function readReplay()
     if not info then
       rf.status, rf.statusGood = 'Not a replay this app can read: ' .. tostring(perr), false
       lapData.state, lapData.message = 'failed', 'The replay file could not be read: ' .. tostring(perr)
+    elseif info.v2 then
+      info.sizeMB = #data / 1e6
+      info.loadMs = (t1 - t0) * 1000
+      info.parseMs = (t2 - t1) * 1000
+      rf.info = info
+      rf.status, rf.statusGood = string.format('New replay format of CSP 0.3.2 (%.1f MB): car list read; the '
+        .. 'positions come from ac.ReplayFile().', info.sizeMB), true
+      startV2Job(info)
     else
       info.sizeMB = #data / 1e6
       info.loadMs = (t1 - t0) * 1000

@@ -787,3 +787,25 @@ first is the finish line) but drops a line closer than 1 % of a lap (`SPLIT_MIN_
 direction around the lap) to a line kept before it. This also applies to the trend arrows, which
 use the same lines. Test: `tests/live_sessions.lua` (0/0.002/0.33/0.66 → 0/0.33/0.66 and three
 sectors without a tiny one; 0.998/0.0005/0.30/0.65 → 0.998/0.30/0.65).
+
+### 11.28 The v2 replay format of CSP 0.3.2 (version 0.30)
+
+CSP 0.3.2 records replays in a new format (OvertakeFinder `docs/v2-format.md`): the old header with
+version 100, one empty frame per car, then zstd-compressed chunks. The app's own reader stopped at
+"frame count 1", so in such replays everything that needs the replay file fell back to the live
+data (order and laps wrong after a jump, no lap times of online cars, sectors lost after a jump, no
+race time in the tower header). Both formats are supported now:
+- v16: as before (`src/replayfile.lua` reads the file);
+- v2: `replayfile.readHeader` reads the car list (version 100, one frame allowed, `info.v2`);
+  the positions come from CSP's own reader, `ac.ReplayFile()` (LuaJIT cannot unpack zstd):
+  `file:info().duration`, then `file:sample(car, t).position` for every car every ~90 ms (a whole
+  number of replay frames), skipping samples with `connected == false`, in slices with a
+  percentage (`startV2Job`); the arrays then go through the same lap job (laps, timing gaps, lap
+  times, sectors, race start). Without `ac.ReplayFile` the app says it needs CSP 0.3.2.
+- The API is used as the OvertakeFinder research app `ReplayDump` uses it; the CSP 0.3.2 SDK file
+  was not available here.
+Test: `tests/test_v2_replay.lua` with test data from `tests/make_v2_fixture.py` (the OvertakeFinder
+reader, within millimetres of CSP's own values) on the user's Knockhill replay (15 cars, 27.8 min):
+all cars read (482,040 sample() calls), lap counts within one and best laps within 0.26 s of the
+reader's (the fake AI line of the test starts elsewhere than the finish line).
+Later, for the overtakes/battles search: `file:events()` has teleports and contacts.

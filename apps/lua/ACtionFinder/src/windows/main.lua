@@ -134,7 +134,8 @@ function drawClassification()
     if lapData.state == 'ready' then
       ui.textColored(lapData.message, DIM)
     elseif lapData.state == 'reading' then
-      ui.textColored('Laps: reading the replay file ...', DIM)
+      ui.textColored(lapData.percent > 0 and string.format('Laps: reading the replay (new format, via CSP) ... %.0f %%',
+        lapData.percent) or 'Laps: reading the replay file ...', DIM)
     elseif lapData.state == 'computing' then
       ui.textColored(string.format('Laps: reading the replay file ... %.0f %%', lapData.percent), DIM)
     else
@@ -352,7 +353,7 @@ function drawReplayFile()
     tostring(info.intervalMs), info.frames, fmtTime(info.durationS), info.track, info.layout, info.numCars))
   if info.warning then ui.textColored(info.warning, WARN) end
   local frames = field(sim, 'replayFrames')
-  if type(frames) == 'number' and frames > 0 and math.abs(frames - info.frames) > 2 then
+  if not info.v2 and type(frames) == 'number' and frames > 0 and math.abs(frames - info.frames) > 2 then
     ui.textColored(string.format('The replay that plays has %d frames, this file %d: is it the same replay?',
       frames, info.frames), WARN)
   end
@@ -389,7 +390,7 @@ function drawReplayFile()
       end
       local _, bestCalc = fileLapTimes(c.index, endS)
       local cells = { tostring(c.index), c.driver, game, tostring(c.frameCount), tostring(#c.laps),
-        fmtLapTime(bestFile), fmtLapTime(bestCalc), c.hasPositions and 'yes' or 'none (left out)' }
+        fmtLapTime(bestFile), fmtLapTime(bestCalc), info.v2 and 'via CSP' or (c.hasPositions and 'yes' or 'none (left out)') }
       for k, x in ipairs(cols) do
         ui.setCursor(vec2(p.x + x, p.y))
         local colour = WHITE
