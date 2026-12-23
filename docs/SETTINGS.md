@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.28**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.29**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -155,7 +155,9 @@ measuring for that pair starts again: the first label and arrow come at the next
 ### Sector times
 *Current* is the time in the current lap; *S1*, *S2* … are the sectors of the current lap, as
 many as the track has (`sim.lapSplits`; three equal sectors when the track has none). The lap
-runs from the track's finish line (its first sector line) to the next. A sector
+runs from the track's finish line (its first sector line) to the next. Lines closer than 1 % of
+a lap to another line are dropped (some tracks have two lines a few metres apart at the
+finish); the *CSP check* tab shows the track's lines and the ones used. A sector
 shows as soon as the car crosses its end; after the finish line the lap just finished stays for
 *Previous lap stays* seconds. Measured by the app for every car, live (from the last ~200 s of
 driving) and in replays (from the replay file, only up to the current replay moment).

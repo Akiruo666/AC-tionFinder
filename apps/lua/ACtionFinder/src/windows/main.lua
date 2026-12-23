@@ -414,6 +414,14 @@ function drawCspCheck()
     ui.textColored('  io.' .. n .. ': ' .. yesNo(hasFunction(io, n)), hasFunction(io, n) and WHITE or WARN)
   end
   ui.textColored('  os.openFileDialog: ' .. yesNo(hasFunction(os, 'openFileDialog')), WHITE)
+  local function fmtSplits(list)
+    local t = {}
+    for i, v in ipairs(list) do t[i] = string.format('%.4f', v) end
+    return #t > 0 and table.concat(t, ' ') or 'none'
+  end
+  ui.text('Sector lines of the track:')
+  ui.textColored('  sim.lapSplits: ' .. fmtSplits(rawLapSplits()), DIM)
+  ui.textColored('  used by the app: ' .. fmtSplits(lapSplits()) .. string.format(' (%d sectors)', #lapSplits()), DIM)
   ui.text('Kind of the API calls the windows need (function or cdata = available):')
   for _, item in ipairs({ { ui, 'ui', 'dwriteDrawText' }, { ui, 'ui', 'measureDWriteText' }, { ui, 'ui', 'pushDWriteFont' },
     { ac, 'ac', 'setWindowBackground' }, { ac, 'ac', 'setWindowSizeConstraints' }, { ac, 'ac', 'setWindowOpen' },
