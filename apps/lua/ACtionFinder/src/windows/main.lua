@@ -89,7 +89,9 @@ COLUMNS = {
 
 function rowCells(row)
   local ahead, dist, leader
-  if row.pos == 1 then
+  if row.disconnected then
+    ahead, dist, leader = 'Disconnected', '', ''
+  elseif row.pos == 1 then
     ahead, dist, leader = 'Leader', '', ''
   else
     ahead = row.aheadLaps and fmtLaps(row.aheadLaps) or fmtGap(row.aheadS)
@@ -235,7 +237,7 @@ function drawClassification()
       local level = (not byTimes) and row.level or nil
       if level then ui.drawRectFilled(p, vec2(p.x + width, p.y + h), level.light) end
       local cells = cellsOf(row)
-      local colour = level and DARK_TEXT or WHITE
+      local colour = level and DARK_TEXT or (row.disconnected and DIM or WHITE)
       for k, c in ipairs(columns) do
         if c.tyre then
           drawTyre(settings.clsTyres, row.tyre, p.x + c.x, p.y, ui.measureText('Tyre').x, h, nil)
@@ -342,6 +344,19 @@ function drawReplayFile()
   ui.sameLine()
   if ui.button('Search again') then rf.source = nil; rf.info = nil; findReplay() end
   if rf.status then textWrappedColored(rf.status, rf.statusGood == false and WARN or rf.statusGood and GOOD or DIM) end
+  if v2Extra and v2Extra.ready then
+    local nConn, nTp, nPit = 0, 0, 0
+    for _ in pairs(v2Extra.conn) do nConn = nConn + 1 end
+    for car, list in pairs(v2Extra.teleports) do
+      nTp = nTp + #list
+      local stops = v2PitInfo(car, math.huge)
+      nPit = nPit + (stops or 0)
+    end
+    textWrappedColored(string.format('New format, via ac.ReplayFile(): %s; connected state for %d cars; %d teleports, '
+      .. '%d of them returns to the pits the car drove out of again (pit stops).', v2Extra.summary or 'events: -',
+      nConn, nTp, nPit), DIM)
+    if v2Extra.firstTeleport then textWrappedColored('First teleport event: ' .. v2Extra.firstTeleport, DIM) end
+  end
 
   if lapData.message or lapData.state == 'computing' then
     local text = lapData.state == 'computing' and string.format('Laps: %.0f %%', lapData.percent) or lapData.message

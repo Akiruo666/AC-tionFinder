@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.31**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.32**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -15,6 +15,15 @@ The app has three windows, each opened separately from the app bar on the right:
 | **AC-tionFinder** (main window) | above the table in the *Classification* tab |
 | **AC-tionFinder Tower** | gear icon in the title bar, or a right click on the tower |
 | **AC-tionFinder Relative** | gear icon in the title bar, or a right click on the window |
+
+---
+
+## Marks in all windows
+
+| Mark | Meaning |
+|---|---|
+| `PIT` | The car is in the pit lane, or back in the pits after a teleport (ESC, garage) until it drives away. In replays of the new format (CSP 0.3.2) also right after a jump, from the replay's teleports (e.g. the cars standing in the pits after the finish). |
+| `OUT` (tower), *Disconnected* (main window), grey row | The driver is not connected (online) at this moment: from the replay in the new format, or live online when the game says so (`isConnected`). These cars are at the bottom of the classification without gaps, and the relative window leaves them out. |
 
 ---
 
@@ -40,7 +49,7 @@ Tab *Classification*, line(s) above the table:
 | **Tower: Names / Initials** | | Same setting as *Full names / Initials* in the tower menu (see *Tower*). |
 | **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
 | **Trend arrows** | on (default) / off | Arrow next to *Gap ahead*, updated at every sector line. See *Trend arrows* below. |
-| **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (laps since the last stop or change of compound). The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). |
+| **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (laps since the last stop or change of compound). The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). In replays of the new format (CSP 0.3.2) a **return to the pits** (a teleport after the race start, 3 m to 5 km) that the car drove out of again and after which it crossed the finish line also counts as a stop, from the replay, so it is still counted after a jump. |
 | **Fuel** | off (default) / on | Columns *Fuel* (litres in the tank) and *Laps left* (laps the fuel lasts, coloured from 5 laps down, see *Fuel* under *Colours*). |
 | **Current lap and sectors** | off (default) / on | Columns *Current* (time in the current lap) and *S1*, *S2* … (one per sector of the track). Right click on the checkbox: *Sector colours* and *Previous lap stays N s*, shared with the tower. See *Sector times* under *Colours*. |
 | **Time gaps** | | see *Shared settings* |

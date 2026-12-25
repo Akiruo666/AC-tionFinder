@@ -33,7 +33,7 @@ function computeRelativeCars(focused)
   local L = cls.lengthM
   local ahead, behind = {}, {}
   for _, r in ipairs(rows) do
-    if r ~= me and not (settings.relHidePit and r.pit) then
+    if r ~= me and not r.disconnected and not (settings.relHidePit and r.pit) then
       local ds = r.spline - me.spline
       ds = ds - math.floor(ds + 0.5)            -- wrapped to -0.5 .. 0.5 of a lap
       local laps = math.floor(r.progress - me.progress - ds + 0.5)

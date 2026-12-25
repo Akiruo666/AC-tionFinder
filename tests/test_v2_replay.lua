@@ -36,6 +36,14 @@ for line in io.lines(fixture .. '/laps.txt') do
   for ms in rest:gmatch('%d+') do list[#list + 1] = tonumber(ms) end
   laps[tonumber(idx)] = list
 end
+local teleports = {}
+for line in io.lines(fixture .. '/teleports.txt') do
+  local car, t, d, k = line:match('^(%d+) ([%d.]+) ([%d.e+]+) (%d+)$')
+  if car then teleports[#teleports + 1] = { type = 'teleport', car = tonumber(car), time = tonumber(t), distance = tonumber(d),
+    kind = tonumber(k) } end
+end
+-- car 15 (12 laps) is not connected from 1000 s on in this fake
+local DISC_CAR, DISC_S = 15, 1000
 local frames30 = math.huge
 for _, c in pairs(cars) do frames30 = math.min(frames30, c.n) end
 local duration = (frames30 - 1) * 0.03
@@ -135,13 +143,15 @@ ac = {
         local c = cars[i]
         if not c then return nil end
         local x, y, z = posAt(c, t)
+        local on = not (i == DISC_CAR and t >= DISC_S)
         if kind == 'cdata' then
           local s = ffi.new('fake_sample')
-          s.position.x, s.position.y, s.position.z, s.connected = x, y, z, true
+          s.position.x, s.position.y, s.position.z, s.connected = x, y, z, on
           return s
         end
-        return { position = vec3(x, y, z), connected = true }
+        return { position = vec3(x, y, z), connected = on }
       end,
+      events = function() return teleports end,
       close = function() end,
     }
   end,
@@ -194,5 +204,50 @@ for idx, list in pairs(laps) do
 end
 if compared == 0 or worst > 1.0 then failures = failures + 1 end
 print(string.format('%d cars compared, largest best-lap difference %.3f s', compared, worst))
+
+-- connected state and returns to the pits, at a few replay times
+local function rowsAt(seconds)
+  sim.replayCurrentFrame = math.floor(seconds / 0.015)
+  for _ = 1, 3 do fakeT = fakeT + 0.2; script.update(0.2) end
+  local byIndex = {}
+  for _, r in ipairs(App.cls.rows) do byIndex[r.index] = r end
+  return App.cls.rows, byIndex
+end
+local function check(label, ok, info)
+  print(string.format('%-60s %s%s', label, ok and 'OK' or 'WRONG', info and ('  ' .. info) or ''))
+  if not ok then failures = failures + 1 end
+end
+print(string.format('race start %.1f s; %s', App.lapData.startFrame * 0.015, tostring(App.v2Extra.summary)))
+local rows, by = rowsAt(500)
+check('500 s: car 15 connected, nobody in the pits', not by[DISC_CAR].disconnected and (function()
+  for _, r in ipairs(rows) do if r.pit then return false end end
+  return true end)())
+rows, by = rowsAt(1200)
+check('1200 s: car 15 disconnected, last, OUT in the tower', by[DISC_CAR].disconnected and rows[#rows].index == DISC_CAR
+  and App.towerGap(by[DISC_CAR]) == 'OUT', 'pos ' .. by[DISC_CAR].pos .. ' of ' .. #rows)
+local stopsOk = true
+for _, r in ipairs(rows) do if (r.stops or 0) ~= 0 then stopsOk = false end end
+check('1200 s: no stops (grid teleports and glitches do not count)', stopsOk)
+-- after the finish: cars teleported back to the pits stand there
+rows, by = rowsAt(duration - 2)
+local inPits, names2 = 0, {}
+for _, r in ipairs(rows) do if r.pit then inPits = inPits + 1; names2[#names2 + 1] = r.index end end
+stopsOk = true
+for _, r in ipairs(rows) do if (r.stops or 0) ~= 0 then stopsOk = false end end
+check('end: cars back in the pits after the finish show PIT, no stops', by[0].pit and by[2].pit and inPits >= 8 and stopsOk,
+  inPits .. ' in the pits: ' .. table.concat(names2, ' '))
+-- a return to the pits mid-race that the car drives out of again is a pit stop
+App.v2Extra.teleports[4] = App.v2Extra.teleports[4] or {}
+table.insert(App.v2Extra.teleports[4], 1, { t = 700, dist = 400, leftAt = 760 })
+-- (and one after which the car never crosses the line again: no stop)
+table.insert(App.v2Extra.teleports[4], 2, { t = 1660, dist = 400, leftAt = 1662 })
+rows, by = rowsAt(730)
+check('fake return to the pits at 700 s: PIT at 730 s', by[4].pit and (by[4].stops or 0) == 0)
+rows, by = rowsAt(800)
+check('... drove out at 760 s: 1 stop at 800 s', not by[4].pitAfterTeleport and by[4].stops == 1, 'stops ' .. tostring(by[4].stops))
+rows, by = rowsAt(300)
+check('... jump back to 300 s: 0 stops', (by[4].stops or 0) == 0)
+rows, by = rowsAt(duration - 1)
+check('... a later one without a lap after it: still 1 stop', by[4].stops == 1, 'stops ' .. tostring(by[4].stops))
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

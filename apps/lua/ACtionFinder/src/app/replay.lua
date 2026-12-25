@@ -261,6 +261,146 @@ local function v2Describe(file, car, t)
   return text .. ', position = ' .. tostring(p) .. ' (' .. type(p) .. ')'
 end
 
+-- Extra data of v2 replays, for the windows: whether a car is connected, and its returns to the
+-- pits (teleports). Filled by the v2 job, emptied when another replay is read.
+v2Extra = { ready = false, sampleS = nil, count = 0, conn = {}, connEvents = {}, teleports = {}, summary = nil,
+  firstTeleport = nil }
+
+PIT_TELEPORT_MIN_M = 3      -- a teleport shorter than this is no return to the pits
+PIT_TELEPORT_MAX_M = 5000   -- longer: a glitch (one sample thousands of km away)
+PIT_LEFT_M = 30             -- the car left the pits when it is this far from where it landed
+
+-- Connected state from a sample's or an event's value: true, false or nil (not given).
+local function v2Bool(v)
+  if v == true or v == false then return v end
+  if type(v) == 'number' then return v ~= 0 end
+  return nil
+end
+
+local function v2Text(v)
+  if type(v) == 'string' then return v:lower() end
+  return nil
+end
+
+-- A short description of one event (its fields), for the Replay file tab.
+local function v2DescribeEvent(e)
+  if type(e) ~= 'table' then return type(e) .. ' ' .. tostring(e) end
+  local parts = {}
+  for k, v in pairs(e) do parts[#parts + 1] = tostring(k) .. '=' .. tostring(v) end
+  table.sort(parts)
+  return '{' .. table.concat(parts, ' ') .. '}'
+end
+
+-- Reads file:events(): counts per type, the teleports and connect / disconnect events per car.
+-- The field names are not documented for Lua; several spellings are tried.
+local function readV2Events(file)
+  local ok, list = pcall(function() return file:events() end)
+  if not ok or type(list) ~= 'table' then
+    v2Extra.summary = 'events: not available (' .. tostring(ok and type(list) or list) .. ')'
+    return
+  end
+  local counts, order = {}, {}
+  for _, e in ipairs(list) do
+    local kind = v2Text(v2Field(e, 'type')) or v2Text(v2Field(e, 'name')) or v2Text(v2Field(e, 'event'))
+      or v2Text(v2Field(e, 'kind')) or '?'
+    if not counts[kind] then counts[kind] = 0; order[#order + 1] = kind end
+    counts[kind] = counts[kind] + 1
+    local car = tonumber(v2Field(e, 'car')) or tonumber(v2Field(e, 'carIndex')) or tonumber(v2Field(e, 'index'))
+    local t = tonumber(v2Field(e, 'time')) or tonumber(v2Field(e, 't'))
+    if car and t then
+      if kind:find('teleport') then
+        local list2 = v2Extra.teleports[car] or {}
+        v2Extra.teleports[car] = list2
+        list2[#list2 + 1] = { t = t, dist = tonumber(v2Field(e, 'distance')) or tonumber(v2Field(e, 'dist')) }
+        if not v2Extra.firstTeleport then v2Extra.firstTeleport = v2DescribeEvent(e) end
+      elseif kind:find('disconnect') or kind:find('connect') then
+        local list2 = v2Extra.connEvents[car] or {}
+        v2Extra.connEvents[car] = list2
+        list2[#list2 + 1] = { t = t, on = kind:find('disconnect') == nil }
+      end
+    end
+  end
+  for _, l in pairs(v2Extra.teleports) do table.sort(l, function(a, b) return a.t < b.t end) end
+  for _, l in pairs(v2Extra.connEvents) do table.sort(l, function(a, b) return a.t < b.t end) end
+  local parts = {}
+  for _, k in ipairs(order) do parts[#parts + 1] = k .. ' ' .. counts[k] end
+  v2Extra.summary = 'events: ' .. (#parts > 0 and table.concat(parts, ', ') or 'none')
+end
+
+-- For every teleport: when the car left the place it landed (more than PIT_LEFT_M away, before
+-- its next teleport), or nil when it stayed there (e.g. back to the pits after the finish).
+local function findLeftAt(positions, sampleS, count)
+  for car, list in pairs(v2Extra.teleports) do
+    local c = positions.cars[car]
+    for n, tp in ipairs(list) do
+      if c then
+        local untilS = list[n + 1] and list[n + 1].t or math.huge
+        local k = math.max(0, math.ceil((tp.t + 1) / sampleS))
+        while k < count and c.x[k] == 0 and c.z[k] == 0 do k = k + 1 end
+        if k < count and k * sampleS < untilS then
+          local x0, z0 = c.x[k], c.z[k]
+          for j = k + 1, count - 1 do
+            if j * sampleS >= untilS then break end
+            local x, z = c.x[j], c.z[j]
+            if (x ~= 0 or z ~= 0) and (x - x0) ^ 2 + (z - z0) ^ 2 > PIT_LEFT_M * PIT_LEFT_M then
+              tp.leftAt = j * sampleS
+              break
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+-- Whether a car is connected at replay time nowS: true, false or nil (not known).
+function v2Connected(index, nowS)
+  if not v2Extra.ready then return nil end
+  local c = v2Extra.conn[index]
+  if c then
+    local k = math.max(0, math.min(v2Extra.count - 1, math.floor(nowS / v2Extra.sampleS + 0.5)))
+    if c[k] == 2 then return false elseif c[k] == 1 then return true end
+  end
+  local state = nil
+  for _, e in ipairs(v2Extra.connEvents[index] or {}) do
+    if e.t > nowS then break end
+    state = e.on
+  end
+  return state
+end
+
+-- Whether a car crossed the finish line after replay time s (from the lap job's crossings):
+-- a return to the pits is a pit stop only when the car rejoined the race, not when it drove
+-- around after the finish (the user's replay: car 19).
+local function crossedAfter(index, s)
+  for _, t in pairs(lapData.crossings and lapData.crossings[index] or {}) do
+    if type(t) == 'number' and t > s then return true end
+  end
+  return false
+end
+
+-- Returns to the pits of a car up to replay time nowS, from the teleports: the number it drove
+-- out again and crossed the line after (pit stops) and whether it stands in the pits after one
+-- now. nil when not known (no v2 data, or the race start was not found: the grid teleports must
+-- not count).
+function v2PitInfo(index, nowS)
+  if not v2Extra.ready or not lapData.startFrame or not frameMs() then return nil end
+  local startS = lapData.startFrame * frameMs() / 1000
+  local stops, inPits = 0, false
+  for _, tp in ipairs(v2Extra.teleports[index] or {}) do
+    if tp.t > nowS then break end
+    if tp.t > startS + 5 and (not tp.dist or (tp.dist >= PIT_TELEPORT_MIN_M and tp.dist <= PIT_TELEPORT_MAX_M)) then
+      if tp.leftAt and tp.leftAt <= nowS then
+        if tp.rejoined == nil and lapData.state == 'ready' then tp.rejoined = crossedAfter(index, tp.leftAt) end
+        if tp.rejoined then stops = stops + 1 end
+      else
+        inPits = true
+      end
+    end
+  end
+  return stops, inPits
+end
+
 function startV2Job(info)
   if not hasFunction(ac, 'ReplayFile') then
     lapData.state, lapData.message = 'failed', 'This replay has the new format of CSP 0.3.2; reading it needs '
@@ -287,19 +427,25 @@ function startV2Job(info)
   local carCount = (okInfo and type(fileInfo.cars) == 'table' and #fileInfo.cars > 0) and #fileInfo.cars or info.numCars
   info.v2Duration, info.v2Cars = duration, carCount
   lapData.state, lapData.percent = 'reading', 0
+  v2Extra = { ready = false, sampleS = sampleS, count = count, conn = {}, connEvents = {}, teleports = {} }
   lapJob = coroutine.create(function()
     local positions = { step = step, count = count, cars = {} }
     local total = math.max(1, carCount * count)
     for i = 0, carCount - 1 do
       local x, y, z = ffi.new('float[?]', count), ffi.new('float[?]', count), ffi.new('float[?]', count)
-      local any = false
+      local conn = ffi.new('uint8_t[?]', count)       -- 0 not known, 1 connected, 2 not connected
+      local any, anyConn = false, false
       for k = 0, count - 1 do
         local ok, s = pcall(file.sample, file, i, k * sampleS)
-        if ok and s ~= nil and v2Field(s, 'connected') ~= false then
-          local px, py, pz = v2Position(s)
-          if px and (px ~= 0 or pz ~= 0) then
-            x[k], y[k], z[k] = px, py, pz
-            any = true
+        if ok and s ~= nil then
+          local c = v2Bool(v2Field(s, 'connected'))
+          if c ~= nil then conn[k], anyConn = c and 1 or 2, true end
+          if c ~= false then
+            local px, py, pz = v2Position(s)
+            if px and (px ~= 0 or pz ~= 0) then
+              x[k], y[k], z[k] = px, py, pz
+              any = true
+            end
           end
         end
         if k % 200 == 199 then
@@ -308,6 +454,7 @@ function startV2Job(info)
         end
       end
       if any then positions.cars[i] = { x = x, y = y, z = z } end
+      if any and anyConn then v2Extra.conn[i] = conn end
     end
     local n = 0
     for _ in pairs(positions.cars) do n = n + 1 end
@@ -317,7 +464,11 @@ function startV2Job(info)
       pcall(function() file:close() end)
       return
     end
+    local okE, errE = pcall(readV2Events, file)
+    if not okE then v2Extra.summary = 'events: ' .. tostring(errE) end
     pcall(function() file:close() end)
+    pcall(findLeftAt, positions, sampleS, count)
+    v2Extra.ready = true
     -- the same lap job as for v16 replays (it replaces this job)
     startLapJob({ v2 = true, frames = count * step, intervalMs = ms }, positions)
   end)
@@ -336,6 +487,7 @@ function readReplay()
   end
   local path = rf.path
   rf.info, rf.loading = nil, true
+  v2Extra = { ready = false, sampleS = nil, count = 0, conn = {}, connEvents = {}, teleports = {} }
   lapData.state, lapData.percent, lapData.message, lapData.progress, lapData.startFrame = 'reading', 0, nil, {}, nil
   lapData.crossings = {}
   lapData.positions = nil
