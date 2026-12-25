@@ -27,6 +27,7 @@ end
 -- The interval: the time to the car ahead first; when the time cannot be estimated,
 -- the distance; PIT or '-' only when neither is known.
 function towerGap(row)
+  if row.disconnected then return 'OUT' end    -- not connected (v2 replays, online)
   if row.pos == 1 then return '' end           -- the blue row shows the leader
   if row.aheadLaps then return fmtLapsUpper(row.aheadLaps) end
   if row.aheadS then return fmtGap(row.aheadS) end
@@ -252,7 +253,7 @@ function drawTower(dt)
     elseif row.pos % 2 == 0 then
       ui.drawRectFilled(p, vec2(p.x + width, p.y + h), TOWER_STRIPE)
     end
-    local colour = (level and not leader) and DARK_TEXT or WHITE
+    local colour = (level and not leader) and DARK_TEXT or (row.disconnected and DIM or WHITE)
     local ty = p.y + (h - lineH) / 2
     local meta = tower.meta[row.index] or {}
 

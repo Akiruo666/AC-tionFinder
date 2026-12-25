@@ -305,18 +305,20 @@ function updatePitStats(rows)
     if row.pit then
       st.inLane = true
       if row.speedKmh < 5 then st.stopped = true end
+      -- a visit that started with a teleport is counted from the replay (v2), not here
+      if row.pitAfterTeleport or (row.fileStops and pitHold[row.index] ~= nil) then st.viaTeleport = true end
     elseif st.inLane then
-      if st.stopped then
+      if st.stopped and not (st.viaTeleport and row.fileStops) then
         st.stops = st.stops + 1
-        st.fit = row.progress
       end
-      st.inLane, st.stopped = false, false
+      if st.stopped then st.fit = row.progress end
+      st.inLane, st.stopped, st.viaTeleport = false, false, false
     end
     if row.tyre ~= st.compound then
       if st.compound ~= nil then st.fit = row.progress end
       st.compound = row.tyre
     end
-    row.stops = st.stops
+    row.stops = st.stops + (row.fileStops or 0)
     row.tyreLaps = math.max(0, math.floor(row.progress - st.fit))
   end
 end
@@ -483,14 +485,41 @@ function updateClassification()
         fuelRaw = field(car, 'fuel'),
         fuelPerLapGame = field(car, 'fuelPerLap'),
         tyreLong = tyreLongName(i),
+        -- (only online: offline AI cars may not count as "connected")
+        disconnected = (field(sim, 'isOnlineRace') == true and field(car, 'isConnected') == false) or nil,
       }
       rows[#rows + 1] = row
     end
   end
+
+  -- v2 replays: connected state and returns to the pits from the replay (also right after a jump)
+  local frameNow, msNow = field(sim, 'replayCurrentFrame'), frameMs()
+  if v2Extra and v2Extra.ready and lapData.state == 'ready' and replayActive() and type(frameNow) == 'number'
+      and msNow then
+    local nowS = frameNow * msNow / 1000
+    for _, row in ipairs(rows) do
+      if v2Connected(row.index, nowS) == false then row.disconnected = true end
+      local stops, inPits = v2PitInfo(row.index, nowS)
+      if stops then
+        row.fileStops = stops
+        if inPits then row.pit, row.pitAfterTeleport = true, true end
+      end
+    end
+  end
+
   table.sort(rows, function(a, b)
     if a.progress ~= b.progress then return a.progress > b.progress end
     return a.index < b.index
   end)
+  -- disconnected cars at the bottom, in their order
+  local connectedRows, offRows = {}, {}
+  for _, row in ipairs(rows) do
+    if row.disconnected then offRows[#offRows + 1] = row else connectedRows[#connectedRows + 1] = row end
+  end
+  if #offRows > 0 then
+    for _, row in ipairs(offRows) do connectedRows[#connectedRows + 1] = row end
+    rows = connectedRows
+  end
 
   -- progress used for the timing gaps: from the replay file when there is one, otherwise
   -- the live progress, which is also kept in the history
@@ -513,7 +542,7 @@ function updateClassification()
   for k, row in ipairs(rows) do
     row.pos = k
     row.lap = math.max(1, math.floor(row.progress) + 1)
-    if k > 1 then
+    if k > 1 and not row.disconnected then
       local ahead = rows[k - 1]
       local dp = ahead.progress - row.progress
       if dp >= 1 then

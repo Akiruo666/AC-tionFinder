@@ -821,3 +821,30 @@ x/y/z; `connected == false` still means no data). If still no car has positions,
 what `sample()` gave (type, fields, `position`). Test: `tests/test_v2_replay.lua` now fakes
 `sample()` as a C struct by default (`table` as a third argument for the old fake); with the 0.30
 code it fails with the user's message, with 0.31 all 15 cars are read.
+
+### 11.30 v2 replays: disconnected drivers and returns to the pits (version 0.32)
+
+From `ac.ReplayFile()` (src/app/replay.lua, `v2Extra`), next to the positions:
+- **Connected state**: `sample().connected` per car and sample (also as a number), stored as a byte
+  array (0 not known, 1 connected, 2 not connected); else `connected` / `disconnected` events.
+  `v2Connected(car, t)`. A row is `disconnected` when that says false (or `car.isConnected == false`):
+  grey, `OUT` in the tower interval, *Disconnected* in the main window, no gaps, at the bottom of
+  the classification (in their order), left out of the relative window.
+- **Teleports**: `file:events()` with a type containing `teleport` (field names tried: type / name /
+  event / kind, car / carIndex / index, time / t, distance / dist). In the user's Knockhill replay
+  (OvertakeFinder reader: 32 teleports) they are: every car to the grid at ~13 s (18–134 m), four
+  glitches (305 km to 133,000 km, one bad sample), and back to the pits after the finish (8–376 m),
+  with kind 1 only for the local car, so the kind is not used. A return to the pits is a teleport
+  after the race start + 5 s (`lapData.startFrame`; without it nothing counts) of 3 m to 5 km. Per
+  teleport `leftAt`: the first sample more than 30 m from where the car was 1 s after it, before its
+  next teleport. `v2PitInfo(car, t)`: stands in the pits (teleport ≤ t, not left yet) → `row.pit`
+  (`PIT`); left by t and crossed the finish line after leaving (car 19 drove around after the
+  finish) → a pit stop, added to the live stops; a live pit-lane visit that started with a teleport
+  is then not counted twice.
+- The *Replay file* tab lists the event types and counts, the fields of the first teleport event,
+  the cars with a connected state and the stops found, to check the guessed field names in the game.
+Test: `tests/test_v2_replay.lua` with the real teleports of the replay (`make_v2_fixture.py` writes
+`teleports.txt`) and car 15 disconnected from 1000 s in the fake: 500 s connected, nobody in the pits;
+1200 s car 15 `OUT` and last, no stops (grid teleports and glitches excluded); at the end 11 cars in
+the pits and no stops; a fake return at 700 s left at 760 s: `PIT` at 730 s, 1 stop at 800 s, 0 after
+a jump back to 300 s, and a later one without a lap after it adds none.
