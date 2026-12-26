@@ -247,6 +247,34 @@ function M.findStart(positions, sampleS, minKmh)
   return nil
 end
 
+-- Stretches a car did not drive the track continuously, as { from, to } sample times (s), sorted:
+-- from the last sample before to the first after a jump
+-- (teleport to the pits, a reset, a glitch: further than JUMP_M plus 150 m/s between two samples
+-- with data) or a gap in the data longer than GAP_S (not connected). A lap or sector with one of
+-- these inside is not a real time (the user's practice replay: a teleport to the pits made a lap
+-- of 1:00.1 where 1:08 was the best).
+M.JUMP_M = 30
+M.GAP_S = 1.0
+function M.findBreaks(c, count, sampleS)
+  local out = {}
+  local prev = nil
+  for k = 0, count - 1 do
+    local x, y, z = c.x[k], c.y[k], c.z[k]
+    if x ~= 0 or z ~= 0 then
+      if prev then
+        local dt = (k - prev) * sampleS
+        local dx, dy, dz = x - c.x[prev], y - c.y[prev], z - c.z[prev]
+        local maxM = M.JUMP_M + 150 * dt
+        if dt > M.GAP_S or dx * dx + dy * dy + dz * dz > maxM * maxM then
+          out[#out + 1] = { prev * sampleS, k * sampleS }
+        end
+      end
+      prev = k
+    end
+  end
+  return out
+end
+
 -- Whether the replay looks like a race: in a race nearly the whole field starts moving within a
 -- few seconds (a standing start from the grid); in practice and qualifying cars leave the pits
 -- at different moments. Only a start from standstill counts: a car already moving in its first

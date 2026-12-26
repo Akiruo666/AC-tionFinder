@@ -181,6 +181,7 @@ function startLapJob(info, positions)
   if okSpread and type(starters) == 'number' and starters >= 3 then lapData.raceLike = share >= RACE_START_SHARE end
   lapData.startShare = okSpread and share or nil
   lapData.state, lapData.percent, lapData.progress = 'computing', 0, {}
+  lapData.breaks = {}
   local cars = {}
   for index, c in pairs(positions.cars) do cars[#cars + 1] = { index = index, pos = c } end
   table.sort(cars, function(a, b) return a.index < b.index end)
@@ -210,6 +211,8 @@ function startLapJob(info, positions)
       lapData.progress[car.index] = prog
       lapData.crossings[car.index] = ReplayFile.lapCrossings(prog, count,
         positions.step * info.intervalMs / 1000)
+      local okB, breaks = pcall(ReplayFile.findBreaks, car.pos, count, positions.step * info.intervalMs / 1000)
+      lapData.breaks[car.index] = okB and breaks or {}
     end
     lapData.percent = 100
     lapData.positions = positions                     -- kept for the speed (fileSpeedKmh)

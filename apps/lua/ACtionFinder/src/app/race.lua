@@ -51,7 +51,10 @@ function resetTracking()
   if resetSectorTimes then resetSectorTimes() end
 end
 
+-- Live: when a car last teleported (simClock), so no sector time is taken over it.
+lastTeleportClock = {}
 function markTeleport(index)
+  lastTeleportClock[index] = simClock
   if pitHold[index] == nil and lastOnTrack[index] ~= nil then pitHold[index] = lastOnTrack[index] end
 end
 
@@ -297,6 +300,17 @@ end
 -- the replay), so no lap from later in the replay shows. Laps under 10 s (a glitch) are
 -- left out. Returns lastMs, bestMs (or nil).
 MIN_LAP_S = 10
+-- Whether a car's drive between replay times a and b (s) was broken by a teleport or a gap in
+-- the data (lapData.breaks, from ReplayFile.findBreaks): then a lap or sector time over it is
+-- not real. A line crossed during the jump itself (between the two samples) counts as broken too.
+function brokenBetween(index, a, b)
+  for _, br in ipairs(lapData.breaks and lapData.breaks[index] or {}) do
+    if br[1] >= b then return false end
+    if br[2] > a then return true end
+  end
+  return false
+end
+
 function fileLapTimes(index, nowS)
   local out = lapData.crossings and lapData.crossings[index]
   if not out then return nil end
@@ -305,7 +319,7 @@ function fileLapTimes(index, nowS)
   while out[n] ~= nil and out[n] <= nowS do
     if out[n - 1] ~= nil then
       local lap = out[n] - out[n - 1]
-      if lap >= MIN_LAP_S then
+      if lap >= MIN_LAP_S and not brokenBetween(index, out[n - 1], out[n]) then
         last = lap
         if not best or lap < best then best = lap end
       end

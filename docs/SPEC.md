@@ -900,3 +900,23 @@ order, leader time, differences, the car without a lap last, no colours, both wi
 `tests/test_start_spread.lua` (the four cases above), `tests/race_start.lua` (a game estimate of
 75 l per lap for the player's car is ignored).
 
+### 11.33 No lap or sector time over a teleport (version 0.35)
+
+In the user's practice replay a driver teleported to the pits and drove over the line: the app
+took the time since his previous crossing as a lap, 1:00.1 where the best real lap was 1:08, and
+put him first by best lap. Lap times from the replay file did not check that the car drove the
+whole lap.
+- `ReplayFile.findBreaks(car, count, sampleS)`: stretches { from, to } (sample times) where a car
+  jumped further than 30 m + 150 m/s × dt between two samples with data, or had no data for more
+  than 1 s. Computed per car in the lap job (`lapData.breaks`).
+- `brokenBetween(car, a, b)`: a break overlaps (a, b), so a line crossed during the jump itself
+  breaks both laps (sectors) next to it. `fileLapTimes` and `computeReplaySectors` skip those laps
+  and sectors.
+- Live sectors: `markTeleport` (position jump or the game's event) stores `lastTeleportClock[car]`
+  (simClock); a sector whose start is before and whose end is at or after it is skipped. Live lap
+  times come from the game.
+Tests: `tests/test_v2_replay.lua` (car 4 of the Knockhill data jumps 20 s ahead at 600 s: the
+52.4 s lap over it is left out, best lap 68.13 s, no sector over the jump; the other cars keep their
+laps), `tests/race_start.lua` (live, a car jumps 0.3 lap ahead: every sector exact; with the 0.34
+code one sector of 30.8 s instead of 32.4 s).
+
