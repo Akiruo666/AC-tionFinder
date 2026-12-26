@@ -169,5 +169,23 @@ for _, r in ipairs(cls.rows) do if r.index == 5 then r5 = r end end
 check('a pit stop in the race: 1 stop, tyre laps 0', r5.stops == 1 and r5.tyreLaps == 0,
   'stops ' .. tostring(r5.stops) .. ', tyre laps ' .. tostring(r5.tyreLaps))
 
+-- live: a car jumps 0.3 lap ahead (a teleport, reported by the game): no sector time over it
+local s7 = speeds[7]
+for _ = 1, 300 do step(speeds) end
+truth[7] = truth[7] + 0.3
+if callbacks.jumped then callbacks.jumped(7) end
+for _ = 1, 1500 do step(speeds) end
+local lapS = 0.1 / s7
+local shortest, count7, off = math.huge, 0, 0
+for _, ks in pairs(App.liveSectors[7] or {}) do
+  for _, e in pairs(ks) do
+    count7 = count7 + 1
+    shortest = math.min(shortest, e.s)
+    if math.abs(e.s - lapS / 3) > 0.5 then off = off + 1 end
+  end
+end
+check('live: a car jumps 0.3 lap ahead: no sector time over the jump', count7 > 0 and off == 0,
+  string.format('%d sectors, %d off, shortest %.1f s (a third of a lap: %.1f s)', count7, off, shortest, lapS / 3))
+
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

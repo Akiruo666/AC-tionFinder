@@ -56,6 +56,14 @@ local function posAt(c, t)
   return a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w
 end
 
+-- car 4 jumps 20 s ahead at 600 s (a teleport that skips part of the track, like the user's
+-- teleport to the pits in a practice replay): that lap must not count
+local SKIP_CAR, SKIP_AT, SKIP_S = 4, 600, 20
+local function carPos(i, t)
+  if i == SKIP_CAR and t >= SKIP_AT then t = t + SKIP_S end
+  return posAt(cars[i], t)
+end
+
 -- fake AI line: car 2's path over one lap (from 300 s until it is back within 3 m), indexed in a
 -- grid of 4 m cells for a fast nearest-point search
 local line, cum = {}, { 0 }
@@ -119,7 +127,7 @@ ac = {
   getCar = function(i)
     local c = cars[i]
     if not c then return { index = i, isActive = false } end
-    local x, y, z = posAt(c, sim.replayCurrentFrame * 0.015)
+    local x, y, z = carPos(i, sim.replayCurrentFrame * 0.015)
     return { index = i, isActive = true, position = vec3(x, y, z), splinePosition = math.max(0, progressOf(x, z)),
       lapCount = 0, speedKmh = 120 }
   end,
@@ -142,7 +150,7 @@ ac = {
         sampleCalls = sampleCalls + 1
         local c = cars[i]
         if not c then return nil end
-        local x, y, z = posAt(c, t)
+        local x, y, z = carPos(i, t)
         local on = not (i == DISC_CAR and t >= DISC_S)
         if kind == 'cdata' then
           local s = ffi.new('fake_sample')
@@ -186,7 +194,9 @@ for idx, list in pairs(laps) do
     local mine = {}
     local n = 1
     while cr[n] do
-      if cr[n - 1] and cr[n] - cr[n - 1] > 10 then mine[#mine + 1] = cr[n] - cr[n - 1] end
+      if cr[n - 1] and cr[n] - cr[n - 1] > 10 and not App.brokenBetween(idx, cr[n - 1], cr[n]) then
+        mine[#mine + 1] = cr[n] - cr[n - 1]
+      end
       n = n + 1
     end
     -- best laps: the app's line (start of the fake AI line) is not the real finish line, so a
@@ -199,11 +209,36 @@ for idx, list in pairs(laps) do
     compared = compared + 1
     print(string.format('  car %2d %-22s laps %2d (reader %2d)  best %.3f (reader %.3f)', idx, names[idx], #mine, #list,
       bestMine, bestTheirs))
-    if math.abs(#mine - #list) > 1 then failures = failures + 1 end
+    if idx ~= SKIP_CAR and math.abs(#mine - #list) > 1 then failures = failures + 1 end
   end
 end
 if compared == 0 or worst > 1.0 then failures = failures + 1 end
 print(string.format('%d cars compared, largest best-lap difference %.3f s', compared, worst))
+
+-- the lap of car 4 with the jump: not counted, its best lap stays a real one
+do
+  local _, best4 = App.fileLapTimes(SKIP_CAR, duration)
+  local cr = App.lapData.crossings[SKIP_CAR]
+  local brokenLap = nil
+  local n = 1
+  while cr[n] do
+    if cr[n - 1] and cr[n - 1] < SKIP_AT and cr[n] >= SKIP_AT then brokenLap = cr[n] - cr[n - 1] end
+    n = n + 1
+  end
+  local okLap = best4 and best4 / 1000 > 60 and brokenLap and brokenLap < 60
+  print(string.format('%-60s %s  lap over the jump %.3f s (left out), best %.3f s', 'car 4 jumps 20 s ahead at 600 s',
+    okLap and 'OK' or 'WRONG', brokenLap or -1, (best4 or 0) / 1000))
+  if not okLap then failures = failures + 1 end
+  -- and no sector time over the jump
+  local sectorOk = true
+  for _, ks in pairs(App.replaySectors[SKIP_CAR] or {}) do
+    for _, e in pairs(ks) do
+      if e.at - e.s < SKIP_AT and e.at >= SKIP_AT then sectorOk = false end
+    end
+  end
+  print(string.format('%-60s %s', 'car 4: no sector time over the jump', sectorOk and 'OK' or 'WRONG'))
+  if not sectorOk then failures = failures + 1 end
+end
 
 -- connected state and returns to the pits, at a few replay times
 local function rowsAt(seconds)

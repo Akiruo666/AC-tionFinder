@@ -5,7 +5,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.34**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.35**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -76,7 +76,7 @@ row is blue.
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
 | … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
 | … **for N s** | 1–10 s (default 3) | How long the label stays. |
-| Extra columns: **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Fuel**, **Laps of fuel left**, **Current lap**, **Sector times**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment). |
+| Extra columns: **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Fuel**, **Laps of fuel left**, **Current lap**, **Sector times**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment); a lap in which the car teleported (e.g. to the pits) or had no data for more than a second does not count. |
 | **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) / letter / none | Like *Tyres* in the main window, for the tower only. |
 | **Sector colours (purple / green / yellow)** | on (default) / off | F1 colours of the sector times; shared with the main window. See *Sector times* under *Colours*. |
 | **Previous lap stays** | `<` `>` 1–10 s (default 3) | After the finish line, the sector times of the lap just finished stay this long before the new lap starts empty; shared with the main window. |
@@ -175,8 +175,9 @@ Colours, decided when the sector is done (as in F1, they do not change afterward
 session (live) or from the start of the replay up to the current moment:
 **purple** = as fast as or faster than anybody so far in that sector; **green** = as fast as or
 faster than the driver himself so far, but not purple; **yellow** = slower than his own best.
-Times within half a thousandth count as equal. Sectors faster than 430 km/h on average (a
-teleport over a sector line) are left out.
+Times within half a thousandth count as equal. A sector in which the car teleported (to the pits,
+a reset) or, in replays, had no data for more than a second is left out, and so are sectors
+faster than 430 km/h on average.
 
 ### Fuel
 Litres from the game (`car.fuel`). Laps left = litres / fuel per lap, for every car (yours too)

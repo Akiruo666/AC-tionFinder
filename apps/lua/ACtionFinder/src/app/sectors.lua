@@ -70,7 +70,7 @@ function computeReplaySectors()
     for n in pairs(cr) do
       for k = 1, #splits do
         local a, b = SectorCalc.sectorSpan(cr, n, k, #splits)
-        if a and plausible(splits, k, b - a) then
+        if a and plausible(splits, k, b - a) and not brokenBetween(index, a, b) then
           local e = { car = index, lap = n, k = k, s = b - a, at = b }
           events[#events + 1] = e
           byLap[n] = byLap[n] or {}
@@ -104,7 +104,9 @@ local function updateLive(rows)
             if pk < 1 then pLap, pk = lap - 1, n end
             local tEnd = Timing.timeAt(h, target)
             local tStart = Timing.timeAt(h, pLap + splits[pk])
-            if tEnd and tStart and tEnd > tStart and plausible(splits, pk, tEnd - tStart) then
+            local tp = lastTeleportClock and lastTeleportClock[row.index]
+            local broken = tp ~= nil and tStart ~= nil and tEnd ~= nil and tp > tStart and tp <= tEnd + 0.5
+            if tEnd and tStart and tEnd > tStart and not broken and plausible(splits, pk, tEnd - tStart) then
               local secs = tEnd - tStart
               local byLap = liveSectors[row.index]
               if not byLap then byLap = {}; liveSectors[row.index] = byLap end
