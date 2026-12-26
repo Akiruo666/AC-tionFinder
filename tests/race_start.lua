@@ -82,6 +82,9 @@ for i = 0, N - 1 do
   c.distanceDrivenSessionKm = (i == 0) and 0.0001 or 0        -- only the player's car has it
   c.fuel = 60
   c.previousLapTimeMs, c.bestLapTimeMs = 0, 0
+  -- the game's own estimate for the player's car, far too high (less than a lap left in the
+  -- user's race): not used
+  if i == 0 then c.fuelPerLap = 75 end
 end
 callbacks.session = callbacks.session or function() end
 local function step(speeds)

@@ -143,6 +143,8 @@ end
 -- (ac.worldCoordinateToTrackProgress) and unwraps it over the laps. Runs in slices of a
 -- few milliseconds per frame (script.update).
 lapJob = nil
+RACE_START_WINDOW_S = 8     -- a race: this share of the cars starts moving within this time ...
+RACE_START_SHARE = 0.7      -- ... of the first one (a standing start)
 LAP_JOB_BUDGET_S = 0.004
 
 function startLapJob(info, positions)
@@ -170,6 +172,14 @@ function startLapJob(info, positions)
   local okStart, foundStart = pcall(ReplayFile.findStart, positions, positions.step * info.intervalMs / 1000, 15)
   local startSample = (okStart and type(foundStart) == 'number') and foundStart or nil
   lapData.startFrame = startSample and startSample * positions.step or nil
+  -- race or not, from the start of the field (for a replay whose file name says nothing)
+  -- (not known when fewer than 3 cars start from standstill: a replay that begins in the middle
+  -- of a session, which can also be the end of a long race)
+  local okSpread, share, moved, starters = pcall(ReplayFile.startSpread, positions,
+    positions.step * info.intervalMs / 1000, 15, RACE_START_WINDOW_S)
+  lapData.raceLike = nil
+  if okSpread and type(starters) == 'number' and starters >= 3 then lapData.raceLike = share >= RACE_START_SHARE end
+  lapData.startShare = okSpread and share or nil
   lapData.state, lapData.percent, lapData.progress = 'computing', 0, {}
   local cars = {}
   for index, c in pairs(positions.cars) do cars[#cars + 1] = { index = index, pos = c } end

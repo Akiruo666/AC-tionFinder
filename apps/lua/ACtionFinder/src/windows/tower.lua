@@ -28,6 +28,10 @@ end
 -- the distance; PIT or '-' only when neither is known.
 function towerGap(row)
   if row.disconnected then return 'OUT' end    -- not connected (v2 replays, online)
+  if row.bestMode then                         -- ordered by best lap: the leader's time, else the difference
+    if row.pos == 1 then return row.bestMs and fmtLapTime(row.bestMs) or '-' end
+    return row.bestAheadMs and fmtLapDelta(row.bestAheadMs) or '-'
+  end
   if row.pos == 1 then return '' end           -- the blue row shows the leader
   if row.aheadLaps then return fmtLapsUpper(row.aheadLaps) end
   if row.aheadS then return fmtGap(row.aheadS) end
@@ -39,6 +43,7 @@ end
 TOWER_EXTRAS = {
   { key = 'towerLeaderGap', title = 'To leader', label = 'Gap to the leader', sample = '+1:02.3', text = function(row)
     if row.pos == 1 then return '' end
+    if row.bestMode then return row.bestLeaderMs and fmtLapDelta(row.bestLeaderMs) or '' end
     if row.leaderLaps then return fmtLapsUpper(row.leaderLaps) end
     return fmtGap(row.leaderS)
   end },
@@ -82,8 +87,11 @@ function towerHeader(rows)
   local live = not replayActive()
   local timed = live and s ~= nil and field(s, 'isTimedRace') == true
   local left, right
+  local kind = live and session.kind or replaySessionKind()
   if live and not isRaceSession() then
     left = sessionName():upper()
+  elseif not live and kind ~= nil and kind ~= 3 then
+    left = sessionLabel(kind):upper()            -- a replay of practice or qualifying
   elseif rows[1] then
     local total = (live and s ~= nil and not timed) and (field(s, 'laps') or 0) or 0
     left = total > 0 and string.format('LAP %d/%d', math.min(rows[1].lap, total), total)
@@ -118,6 +126,8 @@ function towerMenu()
   if ui.menuItem('Full names', not settings.towerInitials, keep) then setSetting('towerInitials', false) end
   if ui.menuItem('Initials', settings.towerInitials, keep) then setSetting('towerInitials', true) end
   ui.separator()
+  orderMenu()
+  ui.separator()
   ui.textColored('Show', DIM)
   if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
   if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
@@ -149,7 +159,7 @@ function drawTower(dt)
   local overhead, winSize = windowOverhead('tower')
   local auto = settings.towerAutoSize
   local fs = settings.towerFont
-  local rows = cls.rows
+  local rows = bestLapOrder() and bestLapRows() or cls.rows
   local lineH = textH(fs)
   local h = math.floor(lineH + fs * 0.55 + 2)
   local icon = h - 6
@@ -200,7 +210,7 @@ function drawTower(dt)
     end
   end
   local left, right = nil, nil
-  if settings.towerHeader then left, right = towerHeader(rows) end
+  if settings.towerHeader then left, right = towerHeader(cls.rows) end     -- (the lap of the race leader)
   if auto then
     width = nameX + nameW + 8 + tyreW + gapW + extrasW
     if left or right then

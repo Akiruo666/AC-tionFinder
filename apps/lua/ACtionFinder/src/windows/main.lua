@@ -148,12 +148,18 @@ function drawClassification()
   if cls.lengthM <= 0 then
     ui.textColored('This track has no AI line length (sim.trackLengthM): gaps cannot be estimated.', WARN)
   end
-  if ui.radioButton('On track', settings.view == 'track') then settings.view = 'track' end
-  if ui.itemHovered() then ui.setTooltip('Order on the track now, with the time and distance to the car ahead.') end
-  ui.sameLine()
-  if ui.radioButton('Lap times', settings.view == 'times') then settings.view = 'times' end
-  if ui.itemHovered() then ui.setTooltip('Ordered by best lap, like the classification of practice and qualifying.') end
-  local byTimes = settings.view == 'times'
+  ui.textColored('Order:', DIM)
+  for _, c in ipairs(ORDER_CHOICES) do
+    ui.sameLine()
+    if ui.radioButton(c[2] .. '##order', settings.order == c[1]) then setSetting('order', c[1]) end
+    if ui.itemHovered() then orderTooltip() end
+  end
+  local autoText = orderAutoText()
+  if autoText then
+    ui.sameLine()
+    ui.textColored(autoText, DIM)
+  end
+  local byTimes = bestLapOrder()
   if not byTimes then
     ui.sameLine(0, 30)
     if ui.radioButton('Metres', not settings.feet) then setSetting('feet', false) end
