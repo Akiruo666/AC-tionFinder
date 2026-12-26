@@ -848,3 +848,28 @@ Test: `tests/test_v2_replay.lua` with the real teleports of the replay (`make_v2
 1200 s car 15 `OUT` and last, no stops (grid teleports and glitches excluded); at the end 11 cars in
 the pits and no stops; a fake return at 700 s left at 760 s: `PIT` at 730 s, 1 stop at 800 s, 0 after
 a jump back to 300 s, and a later one without a lap after it adds none.
+
+### 11.31 Race start: lap 1 of AI cars, no stops at the start, tyre laps, faster fuel (version 0.33)
+
+From the user's offline race against AI (0.32), three errors and their fixes in `src/app/race.lua`:
+- **Lap 1, every AI car a lap back in the second half of the lap.** `carProgress` counts a car on
+  lap 0 with spline > 0.5 as still on the grid behind the line (lap −1) before the start, and after
+  the start when `distanceDrivenSessionKm` is less than half the spline (the app opened after the
+  start). AC keeps that distance for the player's car only; AI cars have 0, so the rule hit every AI
+  car in the second half of lap 1 and the live sync took that −1 over. The distance rule now needs a
+  known distance (> 0).
+- **A pit stop for every car at the start.** Cars on the grid count as "in the pits" (or come from
+  the pits by a teleport) and drove out at the start. `raceNotStarted()` (live: race session and
+  `isSessionStarted == false`; replays: before `lapData.startFrame`): nothing counts before the
+  start, and a visit that began before it is no stop.
+- **Tyre laps one apart between cars all race.** They were `floor(progress − progress at the stop)`,
+  with the stop moment different per car (just before or after the line). Now line crossings since
+  the stop / compound change / start: `max(0, floor(progress)) − fitLap` (the grid counts as 0).
+- **Fuel per lap** from fuel used over distance driven instead of from line to line: from 0.2 lap
+  after the reference (first value, refuelling) the average since then, from one lap on over the
+  last lap (points every 0.05 lap); a progress jump (back > 0.01 lap, forward > 0.3 lap per update)
+  restarts. 0.32 needed two crossings and the lap 1 error gave values like 69 laps left.
+Test: `tests/race_start.lua` (24 cars, AI without distance, all "in the pits" on the grid): with the
+0.32 code 5 checks fail (order in lap 1, stops at the start, first fuel estimate after 1.0 lap,
+fuel off, a later real stop counted as 2); with 0.33 all pass (fuel first after 0.200 lap and always
+within 3 %, tyre laps 1 for every car after lap 1, a real stop: 1 stop and tyre laps 0).

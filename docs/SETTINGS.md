@@ -6,7 +6,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 window, which always starts on *On track*.
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.32**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.33**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -49,7 +49,7 @@ Tab *Classification*, line(s) above the table:
 | **Tower: Names / Initials** | | Same setting as *Full names / Initials* in the tower menu (see *Tower*). |
 | **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
 | **Trend arrows** | on (default) / off | Arrow next to *Gap ahead*, updated at every sector line. See *Trend arrows* below. |
-| **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (laps since the last stop or change of compound). The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). In replays of the new format (CSP 0.3.2) a **return to the pits** (a teleport after the race start, 3 m to 5 km) that the car drove out of again and after which it crossed the finish line also counts as a stop, from the replay, so it is still counted after a jump. |
+| **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (line crossings since the last stop, the change of compound or the race start, so every car has 1 after lap 1). Standing on the grid or in the pits before the race start is no stop. The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). In replays of the new format (CSP 0.3.2) a **return to the pits** (a teleport after the race start, 3 m to 5 km) that the car drove out of again and after which it crossed the finish line also counts as a stop, from the replay, so it is still counted after a jump. |
 | **Fuel** | off (default) / on | Columns *Fuel* (litres in the tank) and *Laps left* (laps the fuel lasts, coloured from 5 laps down, see *Fuel* under *Colours*). |
 | **Current lap and sectors** | off (default) / on | Columns *Current* (time in the current lap) and *S1*, *S2* … (one per sector of the track). Right click on the checkbox: *Sector colours* and *Previous lap stays N s*, shared with the tower. See *Sector times* under *Colours*. |
 | **Time gaps** | | see *Shared settings* |
@@ -180,8 +180,9 @@ teleport over a sector line) are left out.
 
 ### Fuel
 Litres from the game (`car.fuel`). Laps left = litres / fuel per lap: the game's own estimate
-for your car, otherwise measured from one crossing of the line to the next (refuelling starts the
-measuring again). Laps left under 6 get a coloured label: **5 and 4 yellow**, **3 and 2 orange**,
+for your car, otherwise measured from the fuel used over the distance driven: a first estimate
+after a fifth of a lap (about 20–30 s), then over the last lap driven (refuelling, a replay jump
+or a teleport starts the measuring again). Laps left under 6 get a coloured label: **5 and 4 yellow**, **3 and 2 orange**,
 **1 and 0 red**. For other players online and in replays the game may give no real fuel value: a
 value that stays exactly the same for 20 s while the car drives counts as unknown and shows `-`.
 The *CSP check* tab shows `fuel`, `maxFuel` and `fuelPerLap` of the followed car.

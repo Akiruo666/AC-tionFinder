@@ -143,8 +143,11 @@ function carProgress(car, index, lengthM)
     if isRaceSession() and field(sim, 'isSessionStarted') == false then
       gameLaps = -1
     elseif lengthM > 0 then
+      -- (the app opened after the start, car still on lap 1 behind the line). Only with a known
+      -- distance: AC keeps it for the player's car only, AI cars have 0, which put every AI car a
+      -- lap back in the second half of lap 1 (the user's offline race, 0.32).
       local km = field(car, 'distanceDrivenSessionKm')
-      if type(km) == 'number' and km * 1000 < spline * lengthM * 0.5 then gameLaps = -1 end
+      if type(km) == 'number' and km > 0 and km * 1000 < spline * lengthM * 0.5 then gameLaps = -1 end
     end
   end
   local t = tracking[index]
@@ -266,6 +269,17 @@ end
 -- game's own estimate when there is one (only the player's car), otherwise measured from lap
 -- to lap (fuel at the line minus fuel at the next line). Refuelling starts the measuring again.
 local FUEL_FROZEN_S = 20
+-- Fuel per lap from the fuel used over the distance driven (progress), so an estimate is there
+-- soon after the start instead of after two line crossings (0.32 needed two crossings, and the
+-- lap 1 error then gave values like 69 laps left):
+-- * from FUEL_FIRST_LAPS of a lap driven since the reference (the first known value, or the
+--   last refuelling): (fuel at the reference - fuel now) / distance;
+-- * from one lap on: over the last lap (points every FUEL_POINT_LAPS of a lap).
+-- A jump of the progress (replay jump, teleport) starts again. The game's own value (the
+-- player's car) keeps priority.
+FUEL_FIRST_LAPS = 0.2
+FUEL_POINT_LAPS = 0.05
+
 function updateFuel(rows, dtS)
   for _, row in ipairs(rows) do
     local fuel = row.fuelRaw
@@ -277,15 +291,24 @@ function updateFuel(rows, dtS)
       else
         st.frozenS = 0
       end
-      if st.last and fuel > st.last + 0.5 then st.lapFuel = nil end      -- refuelled
-      st.last = fuel
+      local p = row.progress
+      local restart = st.last == nil or fuel > st.last + 0.5                          -- first value or refuelled
+        or (st.lastP ~= nil and (p < st.lastP - 0.01 or p > st.lastP + 0.3))      -- jump or teleport
+      st.last, st.lastP = fuel, p
       local known = st.frozenS < FUEL_FROZEN_S
-      local lap = math.floor(row.progress)
-      if known and st.lap and lap > st.lap then
-        if st.lapFuel and st.lapFuel - fuel > 0.01 then st.perLap = st.lapFuel - fuel end
-        st.lapFuel = fuel
+      if restart or not st.points then
+        st.points, st.perLap = { { p = p, f = fuel } }, nil
+      elseif known then
+        local pts = st.points
+        if p - pts[#pts].p >= FUEL_POINT_LAPS then pts[#pts + 1] = { p = p, f = fuel } end
+        -- keep one point at or just before a lap ago
+        while #pts > 2 and pts[2].p <= p - 1 do table.remove(pts, 1) end
+        local ref = pts[1]
+        local dist = p - ref.p
+        if dist >= FUEL_FIRST_LAPS and ref.f - fuel > 0.001 then
+          st.perLap = (ref.f - fuel) / dist
+        end
       end
-      st.lap = lap
       if known then
         row.fuel = fuel
         local perLap = (type(row.fuelPerLapGame) == 'number' and row.fuelPerLapGame > 0) and row.fuelPerLapGame or st.perLap
@@ -295,31 +318,64 @@ function updateFuel(rows, dtS)
   end
 end
 
+-- Whether a race has not started yet (cars on the grid): live from the game, in replays from
+-- the start found in the replay file.
+function raceNotStarted()
+  if replayActive() then
+    local frame = field(sim, 'replayCurrentFrame')
+    return lapData.state == 'ready' and lapData.startFrame ~= nil and type(frame) == 'number'
+      and frame < lapData.startFrame
+  end
+  return isRaceSession() and field(sim, 'isSessionStarted') == false
+end
+
+-- Completed laps (line crossings) at a progress: the grid behind the line (progress below 0)
+-- counts as 0, like the start of lap 1.
+local function crossings(progress)
+  return math.max(0, math.floor(progress))
+end
+
+-- Pit stops and laps on the current tyres. A stop: the car stood still in the pit lane (or in the
+-- pits after a teleport) and drove out. Visits that started before the race start (cars on the
+-- grid count as "in the pits", and are often put there by a teleport from the pits) are no
+-- stops: in 0.32 every car got one at the start. Tyre laps: line crossings since the stop or
+-- the start, so every car on the grid has 1 lap after lap 1 (0.32 counted the distance since the
+-- start, and cars just before or after the line differed by one lap all race).
 function updatePitStats(rows)
+  local preStart = raceNotStarted()
   for _, row in ipairs(rows) do
     local st = pitStats[row.index]
     if not st then
-      st = { stops = 0, fit = row.progress, compound = row.tyre, inLane = false, stopped = false }
+      st = { stops = 0, fitLap = crossings(row.progress), compound = row.tyre, inLane = false, stopped = false,
+        fileStops = row.fileStops or 0 }
       pitStats[row.index] = st
     end
-    if row.pit then
+    if preStart then
+      -- on the grid: nothing counts, the tyres are fitted at the start of lap 1
+      st.inLane, st.stopped, st.viaTeleport, st.fitLap = false, false, false, 0
+      st.startVisit = row.pit or nil
+    elseif row.pit then
       st.inLane = true
       if row.speedKmh < 5 then st.stopped = true end
       -- a visit that started with a teleport is counted from the replay (v2), not here
       if row.pitAfterTeleport or (row.fileStops and pitHold[row.index] ~= nil) then st.viaTeleport = true end
-    elseif st.inLane then
-      if st.stopped and not (st.viaTeleport and row.fileStops) then
+    elseif st.inLane or st.startVisit then
+      local counts = st.stopped and not st.startVisit and not (st.viaTeleport and row.fileStops)
+      if counts then
         st.stops = st.stops + 1
+        st.fitLap = crossings(row.progress)
       end
-      if st.stopped then st.fit = row.progress end
-      st.inLane, st.stopped, st.viaTeleport = false, false, false
+      st.inLane, st.stopped, st.viaTeleport, st.startVisit = false, false, false, nil
     end
+    if not row.pit and st.startVisit then st.startVisit = nil end
+    if (row.fileStops or 0) > st.fileStops then st.fitLap = crossings(row.progress) end    -- stop from the replay (v2)
+    st.fileStops = row.fileStops or 0
     if row.tyre ~= st.compound then
-      if st.compound ~= nil then st.fit = row.progress end
+      if st.compound ~= nil then st.fitLap = crossings(row.progress) end
       st.compound = row.tyre
     end
     row.stops = st.stops + (row.fileStops or 0)
-    row.tyreLaps = math.max(0, math.floor(row.progress - st.fit))
+    row.tyreLaps = math.max(0, crossings(row.progress) - st.fitLap)
   end
 end
 
