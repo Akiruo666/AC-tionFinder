@@ -263,4 +263,35 @@ function tyreSetting(key)
   if ui.menuItem('No tyres', settings[key] == 'off', keep) then setSetting(key, 'off') end
 end
 
+-- Classification order (shared by the main window and the tower).
+ORDER_CHOICES = { { 'auto', 'Automatic' }, { 'track', 'On track' }, { 'best', 'Best lap' } }
+
+-- What Automatic chooses now, e.g. "best lap (qualifying, from the file name)".
+function orderAutoText()
+  local kind, source = currentSessionKind()
+  local what = bestLapOrder() and 'best lap' or 'on track'
+  if settings.order ~= 'auto' then return nil end
+  if kind == nil then return what .. ' (session type not known)' end
+  return string.format('%s (%s%s)', what, sessionLabel(kind):lower(), source and (', from the ' .. source) or '')
+end
+
+function orderTooltip()
+  ui.setTooltip('Order of the main window and the tower.\n'
+    .. 'Automatic: by best lap in practice and qualifying, on track in a race.\n'
+    .. 'Replays: the session type comes from the letter in the file name (R, Q, P), or for a\n'
+    .. 'renamed file from the start (in a race nearly the whole field starts at once).\n'
+    .. 'Best lap: the difference in best lap to the car above instead of the gap on the track.')
+end
+
+function orderMenu()
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Order', DIM)
+  for _, c in ipairs(ORDER_CHOICES) do
+    if ui.menuItem(c[2], settings.order == c[1], keep) then setSetting('order', c[1]) end
+    if ui.itemHovered() then orderTooltip() end
+  end
+  local auto = orderAutoText()
+  if auto then ui.textColored('  now: ' .. auto, DIM) end
+end
+
 end

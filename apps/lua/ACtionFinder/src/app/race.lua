@@ -109,6 +109,63 @@ function sessionName()
   return SESSION_NAMES[session.kind or 0] or 'Session'
 end
 
+-- Session type of the replay that plays: from the letter in the file name (AC_221226-223414_R_...:
+-- R race, Q qualifying, P practice); for a renamed file from the replay itself (a race starts
+-- with nearly the whole field moving at once): 3 race, -1 "not a race" (practice or
+-- qualifying), nil when not known. Second value: where it came from.
+REPLAY_LETTERS = { R = 3, Q = 2, P = 1 }
+function replaySessionKind()
+  local name = rf and rf.path
+  if not name then
+    local ok, n = pcall(ac.getReplayFilename)
+    name = ok and n or nil
+  end
+  if type(name) == 'string' then
+    local base = name:match('([^/\\]+)$') or name
+    local letter = base:match('^AC_%d+%-%d+_(%u)_')
+    if letter and REPLAY_LETTERS[letter] then return REPLAY_LETTERS[letter], 'file name' end
+  end
+  if lapData.state == 'ready' and lapData.raceLike ~= nil then
+    return lapData.raceLike and 3 or -1, 'start of the field'
+  end
+  return nil
+end
+
+-- Session type now: live from the game, in replays as above.
+function currentSessionKind()
+  if replayActive() then return replaySessionKind() end
+  return session.kind
+end
+
+function sessionLabel(kind)
+  if kind == -1 then return 'Practice / qualifying' end
+  return SESSION_NAMES[kind or 0] or 'Session'
+end
+
+-- Classification by best lap? Setting 'order': 'best', 'track', or 'auto' = best lap in practice,
+-- qualifying, hotlap and time attack, on track in a race and when the type is not known.
+function bestLapOrder()
+  if settings.order == 'best' then return true end
+  if settings.order == 'track' then return false end
+  local kind = currentSessionKind()
+  return kind == -1 or kind == 1 or kind == 2 or kind == 4 or kind == 5
+end
+
+-- Rows of the tower ordered by best lap: the same rows, with the position in that order and no
+-- gaps on the track (the tower shows the difference in best lap instead, see towerGap).
+local BEST_FIELDS = { level = true, trend = true, trendAt = true, trendGap = true, aheadLaps = true, aheadS = true,
+  aheadM = true, leaderLaps = true, leaderS = true }
+function bestLapRows()
+  local out = {}
+  for k, row in ipairs(cls.timeRows) do
+    out[k] = setmetatable({ pos = row.timePos, bestMode = true, trackPos = row.pos }, { __index = function(_, key)
+      if BEST_FIELDS[key] then return nil end
+      return row[key]
+    end })
+  end
+  return out
+end
+
 -- Laps from the replay file (filled by the lap job further down): per car the progress
 -- over the race (laps + fraction along the AI line) at every `step`-th frame. With it,
 -- the lap of every car is known right after a jump, also for online cars whose lap count
@@ -275,8 +332,9 @@ local FUEL_FROZEN_S = 20
 -- * from FUEL_FIRST_LAPS of a lap driven since the reference (the first known value, or the
 --   last refuelling): (fuel at the reference - fuel now) / distance;
 -- * from one lap on: over the last lap (points every FUEL_POINT_LAPS of a lap).
--- A jump of the progress (replay jump, teleport) starts again. The game's own value (the
--- player's car) keeps priority.
+-- A jump of the progress (replay jump, teleport) starts again. The same for every car: the
+-- game's own estimate for the player's car (car.fuelPerLap) was at times far too high (less than
+-- one lap left in the user's race, 0.33); it is still shown in the CSP check tab.
 FUEL_FIRST_LAPS = 0.2
 FUEL_POINT_LAPS = 0.05
 
@@ -311,8 +369,7 @@ function updateFuel(rows, dtS)
       end
       if known then
         row.fuel = fuel
-        local perLap = (type(row.fuelPerLapGame) == 'number' and row.fuelPerLapGame > 0) and row.fuelPerLapGame or st.perLap
-        if perLap and perLap > 0 then row.fuelLaps = fuel / perLap end
+        if st.perLap and st.perLap > 0 then row.fuelLaps = fuel / st.perLap end
       end
     end
   end

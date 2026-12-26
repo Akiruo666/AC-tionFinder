@@ -12,7 +12,8 @@ settings = {
   closeS = 1.0,      -- gap that counts as a real fight (yellow up to here)
   battleS = 2.0,     -- still in battle (grey up to here)
   feet = false,      -- distances in feet instead of metres
-  view = 'track',    -- 'track': order on the track with gaps; 'times': ordered by best lap
+  order = 'auto',    -- classification order of the main window and the tower: 'auto' (best lap in
+                     -- practice and qualifying, on track in a race), 'track' or 'best' (best lap)
   towerInitials = false,  -- tower: initials instead of full names
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -90,7 +91,7 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
   'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
-  'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS' }
+  'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

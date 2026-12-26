@@ -873,3 +873,30 @@ Test: `tests/race_start.lua` (24 cars, AI without distance, all "in the pits" on
 0.32 code 5 checks fail (order in lap 1, stops at the start, first fuel estimate after 1.0 lap,
 fuel off, a later real stop counted as 2); with 0.33 all pass (fuel first after 0.200 lap and always
 within 3 %, tyre laps 1 for every car after lap 1, a real stop: 1 stop and tyre laps 0).
+
+### 11.32 Order by best lap (setting *Order*) and fuel for the player's car (version 0.34)
+
+- **Setting `order`** (stored, shared by the main window and the tower): `auto` (default), `track`,
+  `best`. It replaces the main window's *On track / Lap times* (`settings.view`, not stored).
+  `bestLapOrder()`: best for `best`; for `auto` when `currentSessionKind()` is practice (1),
+  qualifying (2), hotlap (4), time attack (5) or "not a race" (−1).
+- **Session type**: live `session.kind` (`sim.raceSessionType`). Replays (`replaySessionKind()`):
+  the letter in the file name (`^AC_%d+%-%d+_(%u)_`: R 3, Q 2, P 1); otherwise, for a renamed
+  file, `lapData.raceLike` from `ReplayFile.startSpread`: per car the first sample where it moves
+  (≥ 15 km/h, no teleport); it is a starter when it stood still for at least 3 s of its data before;
+  race when ≥ 70 % of the moving cars are starters within 8 s of the first starter; not known with
+  fewer than 3 starters (a replay that begins in the middle of a session or of a long race).
+  Checked: the v16 and v2 test races: 100 % within 8 s → race; the v2 race with the cars leaving
+  36 s apart: 7 % → not a race; the v2 race from minute 9: 0 starters → not known.
+- **Tower by best lap**: `bestLapRows()` gives proxies of `cls.timeRows` with `pos = timePos`,
+  `bestMode = true` and no track gaps, gap colours or trends; `towerGap`: the leader's best lap,
+  else `fmtLapDelta(bestAheadMs)`, '-' without a lap; *To leader*: `bestLeaderMs`. The header keeps
+  the lap of the race leader; replays of practice/qualifying show the session name.
+- **Fuel**: laps left use the app's own measurement for every car; `car.fuelPerLap` (the game's
+  estimate for the player's car) is no longer used: in the user's race it gave less than one lap.
+Tests: `tests/test_order.lua` (live qualifying / practice / race with every choice, replay file
+names R / Q / P, renamed files with and without a clear start, the header, the tower by best lap:
+order, leader time, differences, the car without a lap last, no colours, both windows draw),
+`tests/test_start_spread.lua` (the four cases above), `tests/race_start.lua` (a game estimate of
+75 l per lap for the player's car is ignored).
+

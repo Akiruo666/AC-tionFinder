@@ -247,6 +247,48 @@ function M.findStart(positions, sampleS, minKmh)
   return nil
 end
 
+-- Whether the replay looks like a race: in a race nearly the whole field starts moving within a
+-- few seconds (a standing start from the grid); in practice and qualifying cars leave the pits
+-- at different moments. Only a start from standstill counts: a car already moving in its first
+-- STILL_S of data (a replay that begins in the middle of a session) is no starter. Returns the
+-- share of the cars that ever move which start from standstill within windowS of the first
+-- starter, the number of cars that move and the number of starters (for a renamed replay file,
+-- whose name no longer says R, Q or P).
+M.STILL_S = 3
+function M.startSpread(positions, sampleS, minKmh, windowS)
+  local limit = (minKmh or 15) / 3.6 * sampleS
+  limit = limit * limit
+  local firstMove, n = {}, 0
+  for index, c in pairs(positions.cars) do
+    local s0 = nil
+    for k = 1, positions.count - 1 do
+      local x0, z0 = c.x[k - 1], c.z[k - 1]
+      local x1, z1 = c.x[k], c.z[k]
+      if (x0 ~= 0 or z0 ~= 0) and (x1 ~= 0 or z1 ~= 0) then
+        s0 = s0 or (k - 1)
+        local dx, dy, dz = x1 - x0, c.y[k] - c.y[k - 1], z1 - z0
+        local d = dx * dx + dy * dy + dz * dz
+        if d >= limit and d < 225 then
+          n = n + 1
+          if (k - s0) * sampleS >= M.STILL_S then firstMove[index] = k end
+          break
+        end
+      end
+    end
+  end
+  if n == 0 then return 0, 0, 0 end
+  local first, starters = nil, 0
+  for _, k in pairs(firstMove) do
+    starters = starters + 1
+    if not first or k < first then first = k end
+  end
+  local within = 0
+  for _, k in pairs(firstMove) do
+    if (k - first) * sampleS <= windowS then within = within + 1 end
+  end
+  return within / n, n, starters
+end
+
 -- Reads the header and car list of a replay held in a Lua string.
 -- Returns info, or nil and an error message.
 function M.readHeader(data)

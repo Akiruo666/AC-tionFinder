@@ -2,11 +2,10 @@
 
 Every setting of the app, per window: what it does and how the choices differ.
 Settings are kept between sessions (CSP `ac.storage`, in
-`Documents\Assetto Corsa\cfg\extension\state\lua`), except *On track / Lap times* in the main
-window, which always starts on *On track*.
+`Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.33**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.34**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -35,6 +34,7 @@ These are one setting each: changing it in one window changes it everywhere.
 |---|---|---|---|
 | **Time gaps** | main window (top), tower and relative (gear menu) | **Timing** (default) / **Estimate** | How the time between two cars is measured. *Timing*: how long ago the car ahead was at the spot where the car behind is now, like race timing (F1 timing loops, but everywhere on the track). In replays from the replay file (exact, also right after a jump); live from the last ~200 s of driving, with *Estimate* as stand-in until that history is long enough. *Estimate*: distance / current speed of the car behind; reacts to braking and accelerating, so it jumps more (the method up to version 0.15). |
 | **Metres / Feet** | main window | Metres (default) / Feet | Unit of the distances in all windows. With *Feet* the speed column of the tower shows mph. |
+| **Order** | main window (top), tower (gear menu) | **Automatic** (default) / **On track** / **Best lap** | Order of the main window and the tower (the relative window always shows the cars on the track). *On track*: the order in which the cars drive now (laps + position in the lap), with the gaps on the track. *Best lap*: ordered by best lap, like a practice or qualifying classification; the tower shows the leader's best lap and for the others the difference in best lap to the car above (`+0.412`), *To leader* the difference to P1; cars without a lap time are at the bottom; no gap colours, trend arrows or sector labels. *Automatic*: best lap in practice, qualifying, hotlap and time attack, on track in a race and when the session type is not known. Live the game says the session type. In replays it comes from the letter in the file name (`AC_221226-223414_R_…`: **R** race, **Q** qualifying, **P** practice); for a renamed file from the replay itself: in a race at least 70 % of the cars start from standstill within 8 s of each other, in practice and qualifying they leave at different moments (a replay that begins in the middle of a session, with every car already driving, stays *not known*). Next to the choice the main window shows what *Automatic* chose and why. |
 
 ---
 
@@ -44,7 +44,7 @@ Tab *Classification*, line(s) above the table:
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **On track / Lap times** | On track (default, always at start) / Lap times | *On track*: every car in the order it is driving now (laps + position in the lap), with the gap to the car ahead (time and distance) and to the leader. *Lap times*: ordered by best lap, like a practice or qualifying classification, with the difference in best lap to the car ahead and to P1. |
+| **Order** | | see *Shared settings*. *On track*: with the gap to the car ahead (time and distance) and to the leader. *Best lap*: with the difference in best lap to the car ahead and to P1. (Replaces *On track / Lap times* of earlier versions.) |
 | **Metres / Feet** | | see *Shared settings* |
 | **Tower: Names / Initials** | | Same setting as *Full names / Initials* in the tower menu (see *Tower*). |
 | **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
@@ -71,7 +71,7 @@ row is blue.
 | Setting | Choices | What it does |
 |---|---|---|
 | **Full names / Initials** | Full names (default) / Initials | *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
-| **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays, the session name in practice/qualifying; **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
+| **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays (always the lap of the race leader, also ordered by best lap), the session name in practice/qualifying (also in replays: `QUALIFYING`, `PRACTICE`, or `PRACTICE / QUALIFYING` for a renamed file); **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
 | **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the interval. See *Trend arrows*. |
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
 | … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
@@ -179,8 +179,9 @@ Times within half a thousandth count as equal. Sectors faster than 430 km/h on a
 teleport over a sector line) are left out.
 
 ### Fuel
-Litres from the game (`car.fuel`). Laps left = litres / fuel per lap: the game's own estimate
-for your car, otherwise measured from the fuel used over the distance driven: a first estimate
+Litres from the game (`car.fuel`). Laps left = litres / fuel per lap, for every car (yours too)
+measured from the fuel used over the distance driven (the game's own estimate for your car,
+`fuelPerLap`, was at times far too high and is only shown in the *CSP check* tab): a first estimate
 after a fifth of a lap (about 20–30 s), then over the last lap driven (refuelling, a replay jump
 or a teleport starts the measuring again). Laps left under 6 get a coloured label: **5 and 4 yellow**, **3 and 2 orange**,
 **1 and 0 red**. For other players online and in replays the game may give no real fuel value: a
