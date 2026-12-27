@@ -169,9 +169,17 @@ function drawClassification()
   ui.sameLine(0, 30)
   ui.textColored('Tower:', DIM)
   ui.sameLine()
-  if ui.radioButton('Names', not settings.towerInitials) then setSetting('towerInitials', false) end
+  if ui.radioButton('Names', not settings.towerInitials and not settings.towerFirstName) then
+    setSetting('towerInitials', false); setSetting('towerFirstName', false)
+  end
   ui.sameLine()
-  if ui.radioButton('Initials', settings.towerInitials) then setSetting('towerInitials', true) end
+  if ui.radioButton('First names', settings.towerFirstName and not settings.towerInitials) then
+    setSetting('towerInitials', false); setSetting('towerFirstName', true)
+  end
+  ui.sameLine()
+  if ui.radioButton('Initials', settings.towerInitials) then
+    setSetting('towerInitials', true); setSetting('towerFirstName', false)
+  end
   ui.sameLine(0, 30)
   ui.textColored('Tyres:', DIM)
   ui.sameLine()
@@ -180,6 +188,15 @@ function drawClassification()
   if ui.radioButton('Letter##clsTyres', settings.clsTyres == 'letter') then setSetting('clsTyres', 'letter') end
   ui.sameLine()
   if ui.radioButton('Off##clsTyres', settings.clsTyres == 'off') then setSetting('clsTyres', 'off') end
+  ui.sameLine(0, 30)
+  ui.textColored('Car:', DIM)
+  for _, c in ipairs(CAR_CHOICES) do
+    ui.sameLine()
+    if ui.radioButton(c[2] .. '##clsCar', settings.clsCar == c[1]) then setSetting('clsCar', c[1]) end
+    if c[1] == 'short' and ui.itemHovered() then
+      ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
+    end
+  end
   if ui.checkbox('Trend arrows', settings.clsTrend) then setSetting('clsTrend', not settings.clsTrend) end
   if ui.itemHovered() then
     ui.setTooltip('Arrow next to the gap to the car ahead, updated at every sector line:\n'
@@ -213,6 +230,20 @@ function drawClassification()
   local columns = byTimes and TIME_COLUMNS or COLUMNS
   local rows = byTimes and cls.timeRows or cls.rows
   local cellsOf = byTimes and timeRowCells or rowCells
+  -- car column right of the driver: the columns after it move to the right
+  local carMode = settings.clsCar
+  local carW = (carMode == 'full' and 180) or (carMode == 'short' and 110) or 0
+  if carW > 0 then
+    local moved = {}
+    for k, c in ipairs(columns) do
+      local m = {}
+      for key, v in pairs(c) do m[key] = v end
+      if c.x > 40 then m.x = c.x + carW end
+      moved[k] = m
+    end
+    columns = moved
+  end
+  local carX = 250
   local start = ui.getCursor()
   for _, c in ipairs(columns) do
     if not (c.tyre and settings.clsTyres == 'off') and not (c.pitInfo and not settings.clsPitInfo)
@@ -220,6 +251,10 @@ function drawClassification()
       ui.setCursor(vec2(start.x + c.x, start.y))
       ui.textColored(c.title, DIM)
     end
+  end
+  if carW > 0 then
+    ui.setCursor(vec2(start.x + carX, start.y))
+    ui.textColored('Car', DIM)
   end
   -- current lap and sectors: right of the other columns, one per sector of the track
   local sectorX = columns[#columns].x + 45
@@ -262,6 +297,10 @@ function drawClassification()
             drawTrend(row.trend, p.x + c.x + ui.measureText(text).x + 5, p.y + (h - a) / 2 - 1, a, true)
           end
         end
+      end
+      if carW > 0 then
+        ui.setCursor(vec2(p.x + carX, p.y))
+        ui.textColored(fitText(carLabel(row, carMode) or '-', carW - 12, function(t) return ui.measureText(t).x end), colour)
       end
       if settings.clsSectors then
         ui.setCursor(vec2(p.x + sectorX, p.y))
@@ -447,7 +486,7 @@ function drawCspCheck()
   ui.text('Kind of the API calls the windows need (function or cdata = available):')
   for _, item in ipairs({ { ui, 'ui', 'dwriteDrawText' }, { ui, 'ui', 'measureDWriteText' }, { ui, 'ui', 'pushDWriteFont' },
     { ac, 'ac', 'setWindowBackground' }, { ac, 'ac', 'setWindowSizeConstraints' }, { ac, 'ac', 'setWindowOpen' },
-    { ac, 'ac', 'isWindowOpen' } }) do
+    { ac, 'ac', 'isWindowOpen' }, { ac, 'ac', 'getCarName' }, { ac, 'ac', 'getCarBrand' } }) do
     local kind = apiKind(item[1], item[3])
     ui.textColored(string.format('  %s.%s: %s', item[2], item[3], kind), hasFunction(item[1], item[3]) and WHITE or WARN)
   end

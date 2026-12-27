@@ -5,7 +5,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.35**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.36**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -46,7 +46,8 @@ Tab *Classification*, line(s) above the table:
 |---|---|---|
 | **Order** | | see *Shared settings*. *On track*: with the gap to the car ahead (time and distance) and to the leader. *Best lap*: with the difference in best lap to the car ahead and to P1. (Replaces *On track / Lap times* of earlier versions.) |
 | **Metres / Feet** | | see *Shared settings* |
-| **Tower: Names / Initials** | | Same setting as *Full names / Initials* in the tower menu (see *Tower*). |
+| **Tower: Names / First names / Initials** | | Same setting as *Full names / First names / Initials* in the tower menu (see *Tower*). The main window itself always shows full names. |
+| **Car** | **Off** (default) / Full name / Short name | A *Car* column right of the driver (the columns after it move to the right). *Full name*: the car's name from its `ui_car.json` (`Trabant P 601 RS`). *Short name*: without the brand, at most 14 characters (`P 601 RS`, `F2004`, `Giulia Quadri.`). Handy on tracks where different cars drive together (Nordschleife). |
 | **Tyres** | Icon (default) / Letter / Off | Tyre compound column. *Icon*: dark disc with a ring in the compound colour and its letter. *Letter*: only the letter in the compound colour. *Off*: no column. See *Colours* for the compound colours. |
 | **Trend arrows** | on (default) / off | Arrow next to *Gap ahead*, updated at every sector line. See *Trend arrows* below. |
 | **Pit stops and tyre laps** | on (default) / off | Columns *Stops* (times the car stood still in the pit lane) and *Tyre laps* (line crossings since the last stop, the change of compound or the race start, so every car has 1 after lap 1). Standing on the grid or in the pits before the race start is no stop. The game does not say whether tyres were changed at a stop, so every stop counts as new tyres. Counted from the moment the app sees the car (session start, replay jump). In replays of the new format (CSP 0.3.2) a **return to the pits** (a teleport after the race start, 3 m to 5 km) that the car drove out of again and after which it crossed the finish line also counts as a stop, from the replay, so it is still counted after a jump. |
@@ -70,7 +71,8 @@ row is blue.
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Full names / Initials** | Full names (default) / Initials | *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
+| **Full names / First names / Initials** | Full names (default) / First names / Initials | *First names*: the first word of the name, tags like `[TCR]` left out (*Pieter van den Broek* → `Pieter`); equal first names get the first letter of the next word (`Philip S.`, `Philip V.`), and a number when that is still equal. *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
+| **Car** | **Off** (default) / Full name / Short name | A car column between the name and the tyre, as wide as the longest car with *Auto size*. Full and short name as in the main window. |
 | **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays (always the lap of the race leader, also ordered by best lap), the session name in practice/qualifying (also in replays: `QUALIFYING`, `PRACTICE`, or `PRACTICE / QUALIFYING` for a renamed file); **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
 | **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the interval. See *Trend arrows*. |
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
@@ -99,7 +101,8 @@ track is shown below you, with a negative gap. The followed driver is yellow.
 | Setting | Choices | What it does |
 |---|---|---|
 | **Cars ahead** / **Cars behind** | `-` `+` 1–5 each (default 3) | How many cars are shown above and below you. |
-| **Full names / Initials** | Full names (default) / Initials | Like the tower, but initials are cut to at most 3 characters (`PVD`, `PVD2`) to keep the window small. |
+| **Full names / First names / Initials** | Full names (default) / First names / Initials | Like the tower, but initials are cut to at most 3 characters (`PVD`, `PVD2`) to keep the window small. |
+| **Car** | **Off** (default) / Full name / Short name | A car column between the name and the tyre, as in the tower. |
 | **Race position** | off (default) / on | `P4` in front of the name. |
 | **Livery icon** | on (default) / off | The skin's `livery.png` in front of the name. |
 | **Time** / **Distance** | both on (default) | The time and/or distance between the cars; at least one stays on. `+` for cars ahead, `−` for cars behind. |

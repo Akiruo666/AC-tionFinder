@@ -123,8 +123,9 @@ end
 function towerMenu()
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
   ui.textColored('Names', DIM)
-  if ui.menuItem('Full names', not settings.towerInitials, keep) then setSetting('towerInitials', false) end
-  if ui.menuItem('Initials', settings.towerInitials, keep) then setSetting('towerInitials', true) end
+  nameMenu('towerInitials', 'towerFirstName')
+  ui.separator()
+  carMenu('towerCar')
   ui.separator()
   orderMenu()
   ui.separator()
@@ -174,8 +175,19 @@ function drawTower(dt)
   local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
 
   local function labelOf(row)
-    local meta = tower.meta[row.index] or {}
-    return settings.towerInitials and (meta.initials or row.name) or row.name
+    return driverLabel(row, 'towerInitials', 'towerFirstName')
+  end
+  -- car column, between the name and the tyre: as wide as the longest car (auto size), else
+  -- as wide as a sample
+  local carMode = settings.towerCar
+  local carW = 0
+  if carMode == 'full' or carMode == 'short' then
+    carW = textW(carMode == 'full' and 'Trabant P 601 RS' or 'P 601 RS', fs)
+    if auto then
+      carW = textW('Car', fs)
+      for _, row in ipairs(rows) do carW = math.max(carW, textW(carLabel(row, carMode) or '', fs)) end
+    end
+    carW = carW + 12
   end
 
   -- widths: with auto size from the content, otherwise from the window
@@ -202,7 +214,7 @@ function drawTower(dt)
       for _, d in ipairs(defs) do
         local w = math.max(textW(d.sample, fs), textW(d.title, fs)) + 14
         -- (without auto size only the columns that fit: the interval and a short name first)
-        if auto or nameX + nameW + 8 + tyreW + gapW + extrasW + w <= width then
+        if auto or nameX + nameW + 8 + carW + tyreW + gapW + extrasW + w <= width then
           extras[#extras + 1] = { def = d, w = w }
           extrasW = extrasW + w
         end
@@ -212,7 +224,7 @@ function drawTower(dt)
   local left, right = nil, nil
   if settings.towerHeader then left, right = towerHeader(cls.rows) end     -- (the lap of the race leader)
   if auto then
-    width = nameX + nameW + 8 + tyreW + gapW + extrasW
+    width = nameX + nameW + 8 + carW + tyreW + gapW + extrasW
     if left or right then
       width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + textW('REPLAY', fs) + 46)
     end
@@ -239,6 +251,7 @@ function drawTower(dt)
       textAt(text, rightEdge - textW(text, fs) - 6, p.y, DIM, fs)
     end
     title('Interval', p.x + gapRight)
+    if carW > 0 then textAt('Car', p.x + gapRight - gapW - tyreW - carW + 4, p.y, DIM, fs) end
     local x = p.x + gapRight
     for _, c in ipairs(extras) do
       x = x + c.w
@@ -278,6 +291,11 @@ function drawTower(dt)
     local nameEnd = p.x + gapRight - gapW - tyreW
     if tyreW > 0 then
       drawTyre(tyreMode, row.tyre, nameEnd + 3, p.y + 3, tyreW - 6, h - 6, DWRITE and fs or nil)
+    end
+    if carW > 0 then
+      nameEnd = nameEnd - carW
+      local car = fitText(carLabel(row, carMode) or '', carW - 8, function(t) return textW(t, fs) end)
+      textAt(car, nameEnd + 4, ty, colour, fs)
     end
     if row.pit and gap ~= 'PIT' then
       -- small PIT tag between the name and the interval

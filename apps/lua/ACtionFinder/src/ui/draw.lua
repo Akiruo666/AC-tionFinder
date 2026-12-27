@@ -294,4 +294,63 @@ function orderMenu()
   if auto then ui.textColored('  now: ' .. auto, DIM) end
 end
 
+-- Driver label of a window: initials, first name or full name (settings `initialsKey` and
+-- `firstKey`; `useShort` takes the initials of at most 3 characters, for the relative window).
+function driverLabel(row, initialsKey, firstKey, useShort)
+  local meta = tower.meta[row.index] or {}
+  if settings[initialsKey] then
+    return useShort and (meta.short or meta.initials or row.name) or (meta.initials or row.name)
+  end
+  if settings[firstKey] then return meta.first or row.name end
+  return row.name
+end
+
+-- Menu items for the names: full / first name / initials (two settings, one choice).
+function nameMenu(initialsKey, firstKey)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  if ui.menuItem('Full names', not settings[initialsKey] and not settings[firstKey], keep) then
+    setSetting(initialsKey, false); setSetting(firstKey, false)
+  end
+  if ui.menuItem('First names', settings[firstKey] and not settings[initialsKey], keep) then
+    setSetting(initialsKey, false); setSetting(firstKey, true)
+  end
+  if ui.itemHovered() then ui.setTooltip('Equal first names get the first letter of the surname (Philip S.).') end
+  if ui.menuItem('Initials', settings[initialsKey], keep) then
+    setSetting(initialsKey, true); setSetting(firstKey, false)
+  end
+end
+
+-- Car of a row for the car column (`mode` 'full' or 'short'), or nil.
+function carLabel(row, mode)
+  if mode ~= 'full' and mode ~= 'short' then return nil end
+  local meta = tower.meta[row.index] or {}
+  if mode == 'short' then return meta.carShort or meta.carName end
+  return meta.carName
+end
+
+-- Menu items for a car column: off / full name / short name.
+CAR_CHOICES = { { 'off', 'Off' }, { 'full', 'Full name' }, { 'short', 'Short name' } }
+function carMenu(key)
+  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  ui.textColored('Car', DIM)
+  for _, c in ipairs(CAR_CHOICES) do
+    if ui.menuItem(c[2] .. '##' .. key, settings[key] == c[1], keep) then setSetting(key, c[1]) end
+    if c[1] == 'short' and ui.itemHovered() then
+      ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
+    end
+  end
+end
+
+-- The text cut to fit `w` pixels (ending in a dot when cut).
+function fitText(text, w, measure)
+  if not text or measure(text) <= w then return text end
+  local chars = {}
+  for c in text:gmatch('[%z\1-\127\194-\244][\128-\191]*') do chars[#chars + 1] = c end
+  for n = #chars - 1, 1, -1 do
+    local t = table.concat(chars, '', 1, n) .. '.'
+    if measure(t) <= w then return t end
+  end
+  return ''
+end
+
 end

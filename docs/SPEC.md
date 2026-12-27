@@ -920,3 +920,22 @@ Tests: `tests/test_v2_replay.lua` (car 4 of the Knockhill data jumps 20 s ahead 
 laps), `tests/race_start.lua` (live, a car jumps 0.3 lap ahead: every sector exact; with the 0.34
 code one sector of 30.8 s instead of 32.4 s).
 
+### 11.34 First names and a car column (version 0.36)
+
+For tracks where different cars drive together (Nordschleife):
+- **Car column** in every window (settings `clsCar`, `towerCar`, `relCar`: `off` (default), `full`,
+  `short`). Full: `ac.getCarName(i)` (else the car id). Short: `Names.shortCarName(name, brand)`:
+  the name without `ac.getCarBrand(i)` in front, at most 14 characters (cut ones end in a dot).
+  Main window: a column at x 250, the columns after it move 180 (full) or 110 (short) px; tower and
+  relative: between the name and the tyre, as wide as the longest car with auto size, else a sample
+  width, texts cut to fit (`fitText`). Refreshed with the other per-car data every 2 s (`tower.meta`:
+  `carName`, `carShort`).
+- **First names** (tower `towerFirstName`, relative `relFirstName`, with the existing `*Initials`
+  as one three-way choice: `nameMenu`, `driverLabel`): `Names.firstName` = the first word of the
+  first driver, tags left out; `Names.uniqueFirstNames`: equal first names get the first letter of
+  the next word (`Philip S.`), then a number, in car index order.
+Tests: `tests/test_names.lua` (first names, unique first names, short car names),
+`tests/test_names_cars.lua` (draws the tower, the relative window and the main window with every
+choice and checks the texts: first names, short and full car names, initials and full names still
+right, no car column when off).
+

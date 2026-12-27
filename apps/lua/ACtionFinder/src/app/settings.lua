@@ -15,6 +15,11 @@ settings = {
   order = 'auto',    -- classification order of the main window and the tower: 'auto' (best lap in
                      -- practice and qualifying, on track in a race), 'track' or 'best' (best lap)
   towerInitials = false,  -- tower: initials instead of full names
+  towerFirstName = false, -- tower: first names (when not initials)
+  towerCar = 'off',       -- tower: car column 'off', 'full' or 'short' (without the brand)
+  relCar = 'off',         -- relative: car column, as the tower
+  clsCar = 'off',         -- main window: car column, as the tower
+  relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
   towerLeaderGap = false,
@@ -91,7 +96,8 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'clsTrend', 'towerTrend', 'relTrend', 'clsPitInfo', 'towerPitStops', 'towerTyreAge', 'relPitStops', 'relTyreAge',
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
   'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
-  'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order' }
+  'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
+  'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil
