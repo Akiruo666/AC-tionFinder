@@ -92,8 +92,9 @@ function relativeMenu()
   stepper('Cars ahead', 'relAhead')
   stepper('Cars behind', 'relBehind')
   ui.separator()
-  if ui.menuItem('Full names', not settings.relInitials, keep) then setSetting('relInitials', false) end
-  if ui.menuItem('Initials', settings.relInitials, keep) then setSetting('relInitials', true) end
+  nameMenu('relInitials', 'relFirstName')
+  ui.separator()
+  carMenu('relCar')
   ui.separator()
   if ui.menuItem('Race position', settings.relPosition, keep) then setSetting('relPosition', not settings.relPosition) end
   if ui.menuItem('Livery icon', settings.relIcon, keep) then setSetting('relIcon', not settings.relIcon) end
@@ -193,17 +194,27 @@ function drawRelative(dt)
     local fuelLapsW = settings.relFuelLaps and textW('99.9', fs) + 12 or 0
     local trendW = settings.relTrend and math.floor(lineH * 0.6) + 6 or 0
     tyreW = tyreW + ageW + stopsW + fuelW + fuelLapsW
+    -- car column between the name and the tyre
+    local carMode = settings.relCar
+    local carW = 0
+    if carMode == 'full' or carMode == 'short' then
+      carW = textW(carMode == 'full' and 'Trabant P 601 RS' or 'P 601 RS', fs)
+      if auto then
+        carW = 0
+        for _, e in ipairs(list) do carW = math.max(carW, textW(carLabel(e.row, carMode) or '', fs)) end
+      end
+      carW = carW + 10
+    end
 
     local function labelOf(r, isMe)
-      local meta = tower.meta[r.index] or {}
-      local label = settings.relInitials and (meta.short or meta.initials or r.name) or r.name
+      local label = driverLabel(r, 'relInitials', 'relFirstName', true)
       if r.pit and not isMe then label = label .. ' (PIT)' end
       return label
     end
     if auto then
       local nameW = textW('WWW', fs)
       for _, e in ipairs(list) do nameW = math.max(nameW, textW(labelOf(e.row, e.me), fs)) end
-      width = nameX + nameW + 10 + tyreW + trendW + timeW + distW
+      width = nameX + nameW + 10 + carW + tyreW + trendW + timeW + distW
     end
 
     for _, e in ipairs(list) do
@@ -259,9 +270,13 @@ function drawRelative(dt)
         x = x + iconW
       end
       local right = p.x + width - timeW - distW - tyreW - trendW
-      ui.pushClipRect(vec2(x, p.y), vec2(right, p.y + h))
+      ui.pushClipRect(vec2(x, p.y), vec2(right - carW, p.y + h))
       textAt(labelOf(r, e.me), x, ty, nameColour, fs)
       ui.popClipRect()
+      if carW > 0 then
+        local car = fitText(carLabel(r, carMode) or '', carW - 8, function(t) return textW(t, fs) end)
+        textAt(car, right - carW + 4, ty, base, fs)
+      end
       local tx = right
       local tyreIconW = tyreW - ageW - stopsW - fuelW - fuelLapsW
       if tyreIconW > 0 then

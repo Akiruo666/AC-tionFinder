@@ -87,4 +87,63 @@ function M.uniqueInitials(drivers, maxChars)
   return out
 end
 
+-- First name of a driver: the first word of the first driver, tags left out
+-- ("Pieter van den Broek" -> "Pieter", "[RTR] stuart s" -> "stuart", "Grimbor" -> "Grimbor").
+local function nameWords(name)
+  name = firstDriver(name or ''):gsub('%[.-%]', ' '):gsub('%(.-%)', ' ')
+  local out = {}
+  for w in name:gmatch('[^%s_]+') do
+    if isLetterStart(w) then out[#out + 1] = w end
+  end
+  return out
+end
+
+function M.firstName(name)
+  return nameWords(name)[1]
+end
+
+-- First names for a set of cars (car index -> name). Equal first names get the first letter of
+-- the next word ("Philip S.", "Philip V."), and a number when that is still equal, in car index
+-- order. Returns car index -> label.
+function M.uniqueFirstNames(drivers)
+  local indices = {}
+  for index in pairs(drivers) do indices[#indices + 1] = index end
+  table.sort(indices)
+  local base, count = {}, {}
+  for _, index in ipairs(indices) do
+    local b = M.firstName(drivers[index]) or ('#' .. tostring(index + 1))
+    base[index] = b
+    count[b] = (count[b] or 0) + 1
+  end
+  local out, seen = {}, {}
+  for _, index in ipairs(indices) do
+    local label = base[index]
+    if count[label] > 1 then
+      local second = nameWords(drivers[index])[2]
+      if second then label = label .. ' ' .. firstChar(second):upper() .. '.' end
+    end
+    local n = (seen[label] or 0) + 1
+    seen[label] = n
+    out[index] = n == 1 and label or (label .. ' ' .. n)
+  end
+  return out
+end
+
+-- Short name of a car: the name without the brand in front ("Trabant P 601 RS" with brand
+-- "Trabant" -> "P 601 RS", "Ferrari F2004" -> "F2004"), at most `maxChars` characters (default
+-- 14; longer names end in a dot). The full name when nothing would be left.
+function M.shortCarName(name, brand, maxChars)
+  if type(name) ~= 'string' or name == '' then return nil end
+  local s = name
+  if type(brand) == 'string' and brand ~= '' and s:lower():sub(1, #brand) == brand:lower() then
+    local rest = s:sub(#brand + 1):gsub('^[%s%-_]+', '')
+    if rest ~= '' then s = rest end
+  end
+  maxChars = maxChars or 14
+  local n = 0
+  for _ in s:gmatch(UTF8_CHAR) do n = n + 1 end
+  if n > maxChars then s = firstChars(s, maxChars - 1):gsub('%s+$', '') .. '.' end
+  return s
+end
+
 return M

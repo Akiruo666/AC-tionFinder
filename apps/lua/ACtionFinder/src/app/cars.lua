@@ -36,11 +36,17 @@ function refreshTowerMeta()
   for i = 0, count - 1 do drivers[i] = driverName(i) end
   local initials = Names and Names.uniqueInitials(drivers) or {}
   local short = Names and Names.uniqueInitials(drivers, 3) or {}
+  local firsts = (Names and Names.uniqueFirstNames) and Names.uniqueFirstNames(drivers) or {}
   for i = 0, count - 1 do
     local m = tower.meta[i] or {}
     m.name = drivers[i]
     m.initials = initials[i] or drivers[i]
     m.short = short[i] or m.initials
+    m.first = firsts[i] or drivers[i]
+    -- the car: full name (from its ui_car.json) and short name (without the brand)
+    local carName = safeCall(ac.getCarName, i)
+    m.carName = type(carName) == 'string' and carName ~= '' and carName or safeCall(ac.getCarID, i)
+    m.carShort = (Names and Names.shortCarName) and Names.shortCarName(m.carName, safeCall(ac.getCarBrand, i)) or m.carName
     m.number = safeCall(ac.getDriverNumber, i)
     local key = tostring(safeCall(ac.getCarID, i)) .. '/' .. tostring(safeCall(ac.getCarSkinID, i))
     if m.skinKey ~= key then m.image, m.skinKey = liveryImage(i) end
