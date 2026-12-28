@@ -612,6 +612,7 @@ function updateClassification()
         fuelRaw = field(car, 'fuel'),
         fuelPerLapGame = field(car, 'fuelPerLap'),
         tyreLong = tyreLongName(i),
+        gear = field(car, 'gear'),
         -- (only online: offline AI cars may not count as "connected")
         disconnected = (field(sim, 'isOnlineRace') == true and field(car, 'isConnected') == false) or nil,
       }

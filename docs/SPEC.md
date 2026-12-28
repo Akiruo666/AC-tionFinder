@@ -939,3 +939,14 @@ Tests: `tests/test_names.lua` (first names, unique first names, short car names)
 choice and checks the texts: first names, short and full car names, initials and full names still
 right, no car column when off).
 
+### 11.35 The brand as car column, and the gear (version 0.37)
+
+- Car column choice `brand` (main window, tower, relative): `tower.meta.carBrand` =
+  `ac.getCarBrand(i)`, else the first word of the car name. `carColumnOn`, `CAR_SAMPLES` (sample
+  widths without auto size: `Trabant P 601 RS`, `P 601 RS`, `Lamborghini`).
+- Gear (`row.gear` = `car.gear`: −1 reverse, 0 neutral, else the gear; `fmtGear`: R, N, 1 ...,
+  '-' when not a number): main window checkbox *Gear* (`clsGear`, a column left of the tyre, the
+  columns after it move 45 px), tower extra column *Gear* (`towerGear`). Not in the relative window.
+Tests: `tests/test_names_cars.lua` (the brand in the three windows; gears R, N, 37 and none in the
+tower and the main window, also ordered by best lap; no column when off).
+

@@ -18,7 +18,9 @@ settings = {
   towerFirstName = false, -- tower: first names (when not initials)
   towerCar = 'off',       -- tower: car column 'off', 'full' or 'short' (without the brand)
   relCar = 'off',         -- relative: car column, as the tower
-  clsCar = 'off',         -- main window: car column, as the tower
+  clsCar = 'off',         -- main window: car column, as the tower ('brand': only the brand)
+  clsGear = false,        -- main window: gear column
+  towerGear = false,      -- tower: gear column
   relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -97,7 +99,7 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
   'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
   'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
-  'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar' }
+  'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

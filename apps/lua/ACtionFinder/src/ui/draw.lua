@@ -320,16 +320,32 @@ function nameMenu(initialsKey, firstKey)
   end
 end
 
--- Car of a row for the car column (`mode` 'full' or 'short'), or nil.
+-- Car of a row for the car column (`mode` 'full', 'short' or 'brand'), or nil.
 function carLabel(row, mode)
-  if mode ~= 'full' and mode ~= 'short' then return nil end
+  if mode ~= 'full' and mode ~= 'short' and mode ~= 'brand' then return nil end
   local meta = tower.meta[row.index] or {}
   if mode == 'short' then return meta.carShort or meta.carName end
+  if mode == 'brand' then return meta.carBrand or meta.carName end
   return meta.carName
 end
 
+function carColumnOn(mode)
+  return mode == 'full' or mode == 'short' or mode == 'brand'
+end
+
+-- Sample text for the width of a car column without auto size.
+CAR_SAMPLES = { full = 'Trabant P 601 RS', short = 'P 601 RS', brand = 'Lamborghini' }
+
+-- Gear as the game gives it (car.gear: -1 reverse, 0 neutral): R, N, 1, 2 ...; '-' when not known.
+function fmtGear(gear)
+  if type(gear) ~= 'number' then return '-' end
+  if gear < 0 then return 'R' end
+  if gear == 0 then return 'N' end
+  return tostring(math.floor(gear))
+end
+
 -- Menu items for a car column: off / full name / short name.
-CAR_CHOICES = { { 'off', 'Off' }, { 'full', 'Full name' }, { 'short', 'Short name' } }
+CAR_CHOICES = { { 'off', 'Off' }, { 'full', 'Full name' }, { 'short', 'Short name' }, { 'brand', 'Brand' } }
 function carMenu(key)
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
   ui.textColored('Car', DIM)
@@ -337,6 +353,8 @@ function carMenu(key)
     if ui.menuItem(c[2] .. '##' .. key, settings[key] == c[1], keep) then setSetting(key, c[1]) end
     if c[1] == 'short' and ui.itemHovered() then
       ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
+    elseif c[1] == 'brand' and ui.itemHovered() then
+      ui.setTooltip('Only the brand (Trabant, Ferrari, Alfa Romeo).')
     end
   end
 end
