@@ -136,5 +136,36 @@ ok, err = draw(script.windowMain)
 h, miss = has('Trabant P 601 RS')
 check('main window by best lap, car column', ok and h, (not ok and tostring(err)) or miss)
 
+-- the brand alone
+S.order = 'auto'
+S.towerCar, S.relCar, S.clsCar = 'brand', 'brand', 'brand'
+ok, err = draw(script.windowTower)
+h, miss = has('Trabant', 'Ferrari')
+check('tower, car column brand', ok and h and not drawn['F2004'], (not ok and tostring(err)) or miss)
+ok, err = draw(script.windowRelative)
+h, miss = has('Trabant', 'Ferrari')
+check('relative, car column brand', ok and h, (not ok and tostring(err)) or miss)
+ok, err = draw(script.windowMain)
+h, miss = has('Trabant', 'Ferrari')
+check('main window, car column brand', ok and h, (not ok and tostring(err)) or miss)
+
+-- gear: R, N and a number, '-' when the game gives none
+cars[0].gear, cars[1].gear, cars[2].gear, cars[3].gear = -1, 0, 37, nil      -- (37: a text no other cell has)
+for _ = 1, 3 do now = now + 0.1; script.update(0.1) end
+S.towerGear, S.clsGear = true, true
+ok, err = draw(script.windowTower)
+h, miss = has('Gear', 'R', 'N', '37', '-')
+check('tower, gear column', ok and h, (not ok and tostring(err)) or miss)
+ok, err = draw(script.windowMain)
+h, miss = has('Gear', 'R', 'N', '37')
+check('main window, gear column', ok and h, (not ok and tostring(err)) or miss)
+S.order = 'best'
+ok, err = draw(script.windowMain)
+h, miss = has('Gear', 'R', 'N', '37')
+check('main window by best lap, gear column', ok and h, (not ok and tostring(err)) or miss)
+S.towerGear, S.clsGear = false, false
+ok, err = draw(script.windowTower)
+check('tower without gear column', ok and not drawn['Gear'], (not ok and tostring(err)) or nil)
+
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

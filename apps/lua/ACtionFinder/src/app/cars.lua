@@ -46,7 +46,11 @@ function refreshTowerMeta()
     -- the car: full name (from its ui_car.json) and short name (without the brand)
     local carName = safeCall(ac.getCarName, i)
     m.carName = type(carName) == 'string' and carName ~= '' and carName or safeCall(ac.getCarID, i)
-    m.carShort = (Names and Names.shortCarName) and Names.shortCarName(m.carName, safeCall(ac.getCarBrand, i)) or m.carName
+    local brand = safeCall(ac.getCarBrand, i)
+    m.carShort = (Names and Names.shortCarName) and Names.shortCarName(m.carName, brand) or m.carName
+    -- the brand alone (else the first word of the car name)
+    m.carBrand = (type(brand) == 'string' and brand ~= '') and brand
+      or (type(m.carName) == 'string' and m.carName:match('^%S+')) or m.carName
     m.number = safeCall(ac.getDriverNumber, i)
     local key = tostring(safeCall(ac.getCarID, i)) .. '/' .. tostring(safeCall(ac.getCarSkinID, i))
     if m.skinKey ~= key then m.image, m.skinKey = liveryImage(i) end

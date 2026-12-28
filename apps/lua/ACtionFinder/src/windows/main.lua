@@ -195,6 +195,8 @@ function drawClassification()
     if ui.radioButton(c[2] .. '##clsCar', settings.clsCar == c[1]) then setSetting('clsCar', c[1]) end
     if c[1] == 'short' and ui.itemHovered() then
       ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
+    elseif c[1] == 'brand' and ui.itemHovered() then
+      ui.setTooltip('Only the brand (Trabant, Ferrari, Alfa Romeo).')
     end
   end
   if ui.checkbox('Trend arrows', settings.clsTrend) then setSetting('clsTrend', not settings.clsTrend) end
@@ -204,6 +206,9 @@ function drawClassification()
   end
   ui.sameLine(0, 30)
   if ui.checkbox('Pit stops and tyre laps', settings.clsPitInfo) then setSetting('clsPitInfo', not settings.clsPitInfo) end
+  ui.sameLine(0, 30)
+  if ui.checkbox('Gear', settings.clsGear) then setSetting('clsGear', not settings.clsGear) end
+  if ui.itemHovered() then ui.setTooltip('The gear each car is in (R, N, 1, 2 ...), as the game gives it.') end
   ui.sameLine(0, 30)
   if ui.checkbox('Fuel', settings.clsFuel) then setSetting('clsFuel', not settings.clsFuel) end
   ui.sameLine(0, 30)
@@ -232,18 +237,28 @@ function drawClassification()
   local cellsOf = byTimes and timeRowCells or rowCells
   -- car column right of the driver: the columns after it move to the right
   local carMode = settings.clsCar
-  local carW = (carMode == 'full' and 180) or (carMode == 'short' and 110) or 0
-  if carW > 0 then
+  local carW = (carMode == 'full' and 180) or (carMode == 'short' and 110) or (carMode == 'brand' and 100) or 0
+  -- (copies of the columns, those from x on moved w to the right)
+  local function shifted(cols, fromX, w)
     local moved = {}
-    for k, c in ipairs(columns) do
+    for k, c in ipairs(cols) do
       local m = {}
       for key, v in pairs(c) do m[key] = v end
-      if c.x > 40 then m.x = c.x + carW end
+      if c.x >= fromX then m.x = c.x + w end
       moved[k] = m
     end
-    columns = moved
+    return moved
   end
+  if carW > 0 then columns = shifted(columns, 41, carW) end
   local carX = 250
+  -- gear column left of the tyre
+  local gearW = settings.clsGear and 45 or 0
+  local gearX = nil
+  if gearW > 0 then
+    for _, c in ipairs(columns) do if c.tyre then gearX = c.x end end
+    gearX = gearX or columns[#columns].x
+    columns = shifted(columns, gearX, gearW)
+  end
   local start = ui.getCursor()
   for _, c in ipairs(columns) do
     if not (c.tyre and settings.clsTyres == 'off') and not (c.pitInfo and not settings.clsPitInfo)
@@ -255,6 +270,10 @@ function drawClassification()
   if carW > 0 then
     ui.setCursor(vec2(start.x + carX, start.y))
     ui.textColored('Car', DIM)
+  end
+  if gearW > 0 then
+    ui.setCursor(vec2(start.x + gearX, start.y))
+    ui.textColored('Gear', DIM)
   end
   -- current lap and sectors: right of the other columns, one per sector of the track
   local sectorX = columns[#columns].x + 45
@@ -297,6 +316,10 @@ function drawClassification()
             drawTrend(row.trend, p.x + c.x + ui.measureText(text).x + 5, p.y + (h - a) / 2 - 1, a, true)
           end
         end
+      end
+      if gearW > 0 then
+        ui.setCursor(vec2(p.x + gearX + 8, p.y))
+        ui.textColored(fmtGear(row.gear), colour)
       end
       if carW > 0 then
         ui.setCursor(vec2(p.x + carX, p.y))

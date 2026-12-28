@@ -197,8 +197,8 @@ function drawRelative(dt)
     -- car column between the name and the tyre
     local carMode = settings.relCar
     local carW = 0
-    if carMode == 'full' or carMode == 'short' then
-      carW = textW(carMode == 'full' and 'Trabant P 601 RS' or 'P 601 RS', fs)
+    if carColumnOn(carMode) then
+      carW = textW(CAR_SAMPLES[carMode], fs)
       if auto then
         carW = 0
         for _, e in ipairs(list) do carW = math.max(carW, textW(carLabel(e.row, carMode) or '', fs)) end

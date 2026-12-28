@@ -41,6 +41,9 @@ end
 
 -- Extra columns, chosen with a right click on the tower (right of the interval).
 TOWER_EXTRAS = {
+  { key = 'towerGear', title = 'Gear', label = 'Gear', sample = 'N', text = function(row)
+    return fmtGear(row.gear)
+  end },
   { key = 'towerLeaderGap', title = 'To leader', label = 'Gap to the leader', sample = '+1:02.3', text = function(row)
     if row.pos == 1 then return '' end
     if row.bestMode then return row.bestLeaderMs and fmtLapDelta(row.bestLeaderMs) or '' end
@@ -181,8 +184,8 @@ function drawTower(dt)
   -- as wide as a sample
   local carMode = settings.towerCar
   local carW = 0
-  if carMode == 'full' or carMode == 'short' then
-    carW = textW(carMode == 'full' and 'Trabant P 601 RS' or 'P 601 RS', fs)
+  if carColumnOn(carMode) then
+    carW = textW(CAR_SAMPLES[carMode], fs)
     if auto then
       carW = textW('Car', fs)
       for _, row in ipairs(rows) do carW = math.max(carW, textW(carLabel(row, carMode) or '', fs)) end
