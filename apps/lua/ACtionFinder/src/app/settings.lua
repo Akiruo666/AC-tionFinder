@@ -21,6 +21,17 @@ settings = {
   clsCar = 'off',         -- main window: car column, as the tower ('brand': only the brand)
   clsGear = false,        -- main window: gear column
   towerGear = false,      -- tower: gear column
+  -- tower styles (0.38): 'tower' (all cars) or 'positions' (the cars around one car); each
+  -- style has its own column list: "id:1,id:0,..." in the order shown (see TOWER_COLUMNS)
+  towerStyle = 'tower',
+  towerCols = '',         -- '' = not made yet: made from the separate settings of before 0.38
+  posCols = '',
+  towerGapTo = 'above',   -- interval of the tower style: 'above' (car above) or 'followed'
+  posGapTo = 'followed',  -- the same for the positions style
+  posAround = 'followed', -- positions: around the 'followed' car or 'mine' (the player's car)
+  posAhead = 3,           -- positions: cars ahead and behind
+  posBehind = 3,
+  posLeader = true,       -- positions: the leader always on top
   relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -99,7 +110,8 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'relSectorFlash', 'relFlashS', 'towerSectorFlash', 'towerFlashS',
   'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
   'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
-  'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear' }
+  'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear',
+  'towerStyle', 'towerCols', 'posCols', 'towerGapTo', 'posGapTo', 'posAround', 'posAhead', 'posBehind', 'posLeader' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

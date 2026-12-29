@@ -84,6 +84,140 @@ TOWER_EXTRAS = {
   end },
 }
 
+-- The columns right of the name (position, livery icon and name stay on the left): the car,
+-- the tyre, the interval and the extras above. Each style of the tower ('tower': all cars,
+-- 'positions': the cars around one car) has its own list, with the order and on/off chosen in
+-- the menu (arrows up / down): settings towerCols / posCols, text "id:1,id:0,...".
+TOWER_FIXED = {
+  { id = 'car', label = 'Car' },
+  { id = 'tyre', label = 'Tyre' },
+  { id = 'interval', label = 'Interval' },
+}
+function towerColumnIds()
+  local ids = {}
+  for _, c in ipairs(TOWER_FIXED) do ids[#ids + 1] = c.id end
+  for _, e in ipairs(TOWER_EXTRAS) do ids[#ids + 1] = e.key end
+  return ids
+end
+function towerColumnLabel(id)
+  for _, c in ipairs(TOWER_FIXED) do if c.id == id then return c.label end end
+  for _, e in ipairs(TOWER_EXTRAS) do if e.key == id then return e.label end end
+  return id
+end
+
+-- "id:1,id:0" -> { { id, on }, ... }: unknown ids and doubles left out, missing ones added (off).
+function parseTowerColumns(text)
+  local known, list, seen = {}, {}, {}
+  for _, id in ipairs(towerColumnIds()) do known[id] = true end
+  for id, on in tostring(text or ''):gmatch('([%w_]+):([01])') do
+    if known[id] and not seen[id] then
+      seen[id] = true
+      list[#list + 1] = { id = id, on = on == '1' }
+    end
+  end
+  for _, id in ipairs(towerColumnIds()) do
+    if not seen[id] then list[#list + 1] = { id = id, on = false } end
+  end
+  return list
+end
+function towerColumnsText(list)
+  local parts = {}
+  for i, c in ipairs(list) do parts[i] = c.id .. ':' .. (c.on and '1' or '0') end
+  return table.concat(parts, ',')
+end
+
+function towerStyleKey(style)
+  return (style or settings.towerStyle) == 'positions' and 'posCols' or 'towerCols'
+end
+function towerColumns(style)
+  return parseTowerColumns(settings[towerStyleKey(style)])
+end
+function setTowerColumn(id, on, style)
+  local list = towerColumns(style)
+  for _, c in ipairs(list) do if c.id == id then c.on = on end end
+  setSetting(towerStyleKey(style), towerColumnsText(list))
+end
+function moveTowerColumn(i, d, style)
+  local list = towerColumns(style)
+  local j = i + d
+  if j < 1 or j > #list then return end
+  list[i], list[j] = list[j], list[i]
+  setSetting(towerStyleKey(style), towerColumnsText(list))
+end
+
+-- The tower style's list from the separate settings of before 0.38 (car, tyres, extras), so
+-- an update keeps what the user had; the positions style starts compact.
+function legacyTowerColumns()
+  local list = {
+    { id = 'car', on = settings.towerCar ~= nil and settings.towerCar ~= 'off' },
+    { id = 'tyre', on = settings.towerTyres ~= 'off' },
+    { id = 'interval', on = true },
+  }
+  for _, e in ipairs(TOWER_EXTRAS) do list[#list + 1] = { id = e.key, on = settings[e.key] == true } end
+  return towerColumnsText(list)
+end
+POSITIONS_DEFAULT = 'tyre:1,interval:1,car:0'
+if settings.towerCols == nil or settings.towerCols == '' then setSetting('towerCols', legacyTowerColumns()) end
+if settings.posCols == nil or settings.posCols == '' then setSetting('posCols', POSITIONS_DEFAULT) end
+
+-- The interval as the difference with a reference car (the followed car, or the player's car in
+-- the positions style): + for cars ahead of it, - for cars behind; by best lap the difference in
+-- best lap (+ slower). The reference car itself: '' on track, its best lap by best lap.
+local function signed(seconds)
+  local text = fmtGap(math.abs(seconds))
+  if seconds < 0 then text = '-' .. text:sub(2) end
+  return text
+end
+function towerGapTo(row, ref)
+  if row.disconnected then return 'OUT' end
+  if row.index == ref.index then
+    if row.bestMode then return row.bestMs and fmtLapTime(row.bestMs) or '-' end
+    return ''
+  end
+  if row.bestMode then
+    if not row.bestMs or not ref.bestMs then return '-' end
+    local d = (row.bestMs - ref.bestMs) / 1000
+    return string.format('%s%.3f', d < 0 and '-' or '+', math.abs(d))
+  end
+  local dl = (row.progress or 0) - (ref.progress or 0)
+  if math.abs(dl) >= 1 then
+    local n = math.floor(math.abs(dl))
+    return (dl > 0 and '+' or '-') .. (n == 1 and '1 LAP' or (n .. ' LAPS'))
+  end
+  local tr = row.pos == 1 and 0 or row.leaderS
+  local tc = ref.pos == 1 and 0 or ref.leaderS
+  if tr and tc then return signed(tc - tr) end
+  if cls.lengthM > 0 then
+    local m = dl * cls.lengthM
+    return (m < 0 and '-' or '+') .. fmtDist(math.abs(m))
+  end
+  return '-'
+end
+
+-- The reference car of the positions style (and of 'gap to the followed car'): index or nil.
+function towerReferenceIndex(style)
+  if (style or settings.towerStyle) == 'positions' and settings.posAround == 'mine' then return 0 end
+  return focusedCar()
+end
+
+-- The rows of the positions style: posAhead cars above and posBehind below the reference car
+-- (more on one side near the top or the bottom, so the number stays the same), and the leader on
+-- top when posLeader is on. Returns the rows and the number of rows before a separator line.
+function positionsRows(rows)
+  local refIndex = towerReferenceIndex('positions')
+  local k = 1
+  for i, r in ipairs(rows) do if r.index == refIndex then k = i end end
+  local first, last = k - settings.posAhead, k + settings.posBehind
+  if first < 1 then last, first = last + (1 - first), 1 end
+  if last > #rows then first, last = math.max(1, first - (last - #rows)), #rows end
+  local out, sep = {}, nil
+  if settings.posLeader and first > 1 and rows[1] then
+    out[1], sep = rows[1], 1
+  end
+  for i = first, last do out[#out + 1] = rows[i] end
+  return out, sep
+end
+
 -- Header: lap of the leader (of the total when known) and the race time.
 function towerHeader(rows)
   local s = safeCall(ac.getSession, session.index or field(sim, 'currentSessionIndex') or 0)
@@ -123,12 +257,90 @@ function towerHeader(rows)
   return left, right
 end
 
+-- Up / down arrow button (CSP's arrow button, else a small text button).
+local function arrow(id, up)
+  if hasFunction(ui, 'arrowButton') then
+    -- (ui.Direction.Up = 2, Down = 3 in CSP's SDK)
+    local dir = type(ui.Direction) == 'table' and (up and ui.Direction.Up or ui.Direction.Down) or (up and 2 or 3)
+    local ok, pressed = pcall(ui.arrowButton, id, dir)
+    if ok then return pressed end
+  end
+  return ui.button((up and '^' or 'v') .. id, vec2(20, 0))
+end
+
+-- The column list of a style: arrows to move a column up (left in the tower) or down (right),
+-- a check box to show it.
+function towerColumnsMenu(style)
+  ui.textColored('Columns (arrows: order, from left to right)', DIM)
+  local list = towerColumns(style)
+  for i, c in ipairs(list) do
+    if arrow('##up' .. style .. c.id, true) then moveTowerColumn(i, -1, style) end
+    ui.sameLine(0, 2)
+    if arrow('##down' .. style .. c.id, false) then moveTowerColumn(i, 1, style) end
+    ui.sameLine(0, 8)
+    if ui.checkbox(towerColumnLabel(c.id) .. '##col' .. style .. c.id, c.on) then setTowerColumn(c.id, not c.on, style) end
+  end
+end
+
 function towerMenu()
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
+  local style = settings.towerStyle
+  ui.textColored('Style', DIM)
+  if ui.menuItem('Tower (all cars)', style ~= 'positions', keep) then setSetting('towerStyle', 'tower') end
+  if ui.menuItem('Positions (the cars around one car)', style == 'positions', keep) then setSetting('towerStyle', 'positions') end
+  if ui.itemHovered() then
+    ui.setTooltip('The cars just ahead of and behind a car in the classification (by position in a race,\n'
+      .. 'by best lap in practice and qualifying). Each style keeps its own columns.')
+  end
+  if style == 'positions' then
+    ui.separator()
+    ui.textColored('Positions', DIM)
+    if ui.menuItem('Around the followed car', settings.posAround ~= 'mine', keep) then setSetting('posAround', 'followed') end
+    if ui.menuItem('Around my car', settings.posAround == 'mine', keep) then setSetting('posAround', 'mine') end
+    local function stepper(label, key)
+      ui.text(label)
+      ui.sameLine(110)
+      if ui.button('-##' .. key, vec2(22, 0)) then setSetting(key, math.max(1, settings[key] - 1)) end
+      ui.sameLine()
+      ui.text(tostring(settings[key]))
+      ui.sameLine()
+      if ui.button('+##' .. key, vec2(22, 0)) then setSetting(key, math.min(10, settings[key] + 1)) end
+    end
+    stepper('Cars ahead', 'posAhead')
+    stepper('Cars behind', 'posBehind')
+    if ui.menuItem('Show the leader', settings.posLeader, keep) then setSetting('posLeader', not settings.posLeader) end
+  end
+  ui.separator()
+  local gapKey = style == 'positions' and 'posGapTo' or 'towerGapTo'
+  ui.textColored('Interval', DIM)
+  if ui.menuItem('Gap to the car above', settings[gapKey] ~= 'followed', keep) then setSetting(gapKey, 'above') end
+  if ui.menuItem(style == 'positions' and settings.posAround == 'mine' and 'Gap to my car' or 'Gap to the followed car',
+      settings[gapKey] == 'followed', keep) then
+    setSetting(gapKey, 'followed')
+  end
+  if ui.itemHovered() then
+    ui.setTooltip('+ for cars ahead of that car, - for cars behind it; by best lap the difference in best lap.')
+  end
+  ui.separator()
+  towerColumnsMenu(style == 'positions' and 'positions' or 'tower')
+  ui.textColored('Car column', DIM)
+  for _, c in ipairs(CAR_CHOICES) do
+    if c[1] ~= 'off' then
+      ui.sameLine()
+      if ui.radioButton(c[2] .. '##towerCarMode', settings.towerCar == c[1]
+          or (c[1] == 'full' and settings.towerCar == 'off')) then
+        setSetting('towerCar', c[1])
+      end
+    end
+  end
+  ui.textColored('Tyre column', DIM)
+  ui.sameLine()
+  if ui.radioButton('Icon##towerTyreMode', settings.towerTyres ~= 'letter') then setSetting('towerTyres', 'icon') end
+  ui.sameLine()
+  if ui.radioButton('Letter##towerTyreMode', settings.towerTyres == 'letter') then setSetting('towerTyres', 'letter') end
+  ui.separator()
   ui.textColored('Names', DIM)
   nameMenu('towerInitials', 'towerFirstName')
-  ui.separator()
-  carMenu('towerCar')
   ui.separator()
   orderMenu()
   ui.separator()
@@ -136,11 +348,6 @@ function towerMenu()
   if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
   if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
   flashSecondsSetting('towerSectorFlash', 'towerFlashS', 'towerFlashShow')
-  for _, e in ipairs(TOWER_EXTRAS) do
-    if ui.menuItem(e.label, settings[e.key], keep) then setSetting(e.key, not settings[e.key]) end
-  end
-  ui.separator()
-  tyreSetting('towerTyres')
   ui.separator()
   sectorSettings()
   ui.separator()
@@ -163,7 +370,22 @@ function drawTower(dt)
   local overhead, winSize = windowOverhead('tower')
   local auto = settings.towerAutoSize
   local fs = settings.towerFont
-  local rows = bestLapOrder() and bestLapRows() or cls.rows
+  local style = settings.towerStyle == 'positions' and 'positions' or 'tower'
+  local allRows = bestLapOrder() and bestLapRows() or cls.rows
+  local rows, sepAfter = allRows, nil
+  if style == 'positions' then rows, sepAfter = positionsRows(allRows) end
+  -- the reference car of 'gap to the followed car'
+  local gapTo = settings[style == 'positions' and 'posGapTo' or 'towerGapTo']
+  local ref = nil
+  if gapTo == 'followed' then
+    local refIndex = towerReferenceIndex(style)
+    for _, r in ipairs(allRows) do if r.index == refIndex then ref = r end end
+  end
+  local function gapOf(row)
+    if ref then return towerGapTo(row, ref) end
+    return towerGap(row)
+  end
+
   local lineH = textH(fs)
   local h = math.floor(lineH + fs * 0.55 + 2)
   local icon = h - 6
@@ -172,67 +394,78 @@ function drawTower(dt)
   local ix = posRight + 6                         -- livery icon
   local nameX = ix + icon + 6
   local trendW = settings.towerTrend and math.floor(lineH * 0.6) + 6 or 0
-  local gapW = math.max(textW('+1 LAPS', fs), textW('Interval', fs)) + 12 + trendW
   local tagW = textW('PIT', fs) + 8
-  local tyreMode = settings.towerTyres
-  local tyreW = tyreColumnW(tyreMode, icon, DWRITE and fs or nil)
+  local measure = function(t) return textW(t, fs) end
 
   local function labelOf(row)
     return driverLabel(row, 'towerInitials', 'towerFirstName')
   end
-  -- car column, between the name and the tyre: as wide as the longest car (auto size), else
-  -- as wide as a sample
-  local carMode = settings.towerCar
-  local carW = 0
-  if carColumnOn(carMode) then
-    carW = textW(CAR_SAMPLES[carMode], fs)
-    if auto then
-      carW = textW('Car', fs)
-      for _, row in ipairs(rows) do carW = math.max(carW, textW(carLabel(row, carMode) or '', fs)) end
+
+  -- the columns of this style, in their order; each { id, w, title, def }
+  local carMode = (settings.towerCar ~= 'off' and settings.towerCar) or 'full'
+  local tyreMode = settings.towerTyres == 'letter' and 'letter' or 'icon'
+  local extraOf = {}
+  for _, e in ipairs(TOWER_EXTRAS) do extraOf[e.key] = e end
+  local wanted = {}
+  for _, c in ipairs(towerColumns(style)) do
+    if c.on then
+      if c.id == 'car' then
+        local w = textW(CAR_SAMPLES[carMode] or 'Trabant P 601 RS', fs)
+        if auto then
+          w = textW('Car', fs)
+          for _, row in ipairs(rows) do w = math.max(w, textW(carLabel(row, carMode) or '', fs)) end
+        end
+        wanted[#wanted + 1] = { id = 'car', w = w + 12, title = 'Car', left = true }
+      elseif c.id == 'tyre' then
+        wanted[#wanted + 1] = { id = 'tyre', w = tyreColumnW(tyreMode, icon, DWRITE and fs or nil), title = '' }
+      elseif c.id == 'interval' then
+        local w = math.max(textW('+1 LAPS', fs), textW('Interval', fs), textW('-1:23.456', fs)) + 12 + trendW
+        wanted[#wanted + 1] = { id = 'interval', w = w, title = 'Interval' }
+      elseif extraOf[c.id] then
+        local e = extraOf[c.id]
+        -- the sector column becomes S1, S2 ... as many as the track has
+        local defs = { e }
+        if e.sectors then
+          defs = {}
+          for k = 1, sectorInfo.n do defs[k] = { title = 'S' .. k, sample = e.sample, sector = k, text = e.text } end
+        end
+        for _, d in ipairs(defs) do
+          wanted[#wanted + 1] = { id = c.id, w = math.max(textW(d.sample, fs), textW(d.title, fs)) + 14, title = d.title,
+            def = d, extra = true }
+        end
+      end
     end
-    carW = carW + 12
   end
 
-  -- widths: with auto size from the content, otherwise from the window
+  -- widths: with auto size from the content, otherwise from the window (then only the columns
+  -- that fit next to a short name, in their order)
   local nameW = textW('WWWWW', fs)
   if auto then
     for _, row in ipairs(rows) do
       local w = textW(labelOf(row), fs)
-      if row.pit and towerGap(row) ~= 'PIT' then w = w + tagW end
+      if row.pit and gapOf(row) ~= 'PIT' then w = w + tagW end
       nameW = math.max(nameW, w)
     end
   end
-  local extras, extrasW = {}, 0
   local width = auto and math.huge or ui.availableSpaceX()
-  for _, e in ipairs(TOWER_EXTRAS) do
-    if settings[e.key] then
-      -- the sector column becomes S1, S2 ... as many as the track has
-      local defs = { e }
-      if e.sectors then
-        defs = {}
-        for k = 1, sectorInfo.n do
-          defs[k] = { title = 'S' .. k, sample = e.sample, sector = k, text = e.text }
-        end
-      end
-      for _, d in ipairs(defs) do
-        local w = math.max(textW(d.sample, fs), textW(d.title, fs)) + 14
-        -- (without auto size only the columns that fit: the interval and a short name first)
-        if auto or nameX + nameW + 8 + carW + tyreW + gapW + extrasW + w <= width then
-          extras[#extras + 1] = { def = d, w = w }
-          extrasW = extrasW + w
-        end
-      end
+  local columns, colsW = {}, 0
+  for _, c in ipairs(wanted) do
+    if auto or nameX + nameW + 8 + colsW + c.w <= width then
+      columns[#columns + 1] = c
+      colsW = colsW + c.w
     end
   end
+  local showTitles = false
+  for _, c in ipairs(columns) do if c.extra or c.id == 'car' then showTitles = true end end
   local left, right = nil, nil
   if settings.towerHeader then left, right = towerHeader(cls.rows) end     -- (the lap of the race leader)
   if auto then
-    width = nameX + nameW + 8 + carW + tyreW + gapW + extrasW
+    width = nameX + nameW + 8 + colsW
     if left or right then
       width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + textW('REPLAY', fs) + 46)
     end
   end
-  local gapRight = width - extrasW            -- right edge of the interval column
+  local colsX = width - colsW                     -- left edge of the first column
   local top = ui.getCursor().y
 
   if settings.towerHeader then
@@ -248,17 +481,16 @@ function drawTower(dt)
   end
 
   -- column titles, as soon as there is more than one number per row
-  if #extras > 0 then
+  if showTitles then
     local p = ui.getCursor()
-    local function title(text, rightEdge)
-      textAt(text, rightEdge - textW(text, fs) - 6, p.y, DIM, fs)
-    end
-    title('Interval', p.x + gapRight)
-    if carW > 0 then textAt('Car', p.x + gapRight - gapW - tyreW - carW + 4, p.y, DIM, fs) end
-    local x = p.x + gapRight
-    for _, c in ipairs(extras) do
+    local x = p.x + colsX
+    for _, c in ipairs(columns) do
+      if c.left then
+        textAt(c.title, x + 4, p.y, DIM, fs)
+      elseif c.title ~= '' then
+        textAt(c.title, x + c.w - textW(c.title, fs) - 6, p.y, DIM, fs)
+      end
       x = x + c.w
-      title(c.def.title, x)
     end
     ui.setCursor(vec2(p.x, p.y + lineH + 2))
   end
@@ -268,9 +500,9 @@ function drawTower(dt)
     textAt('No cars.', p.x, p.y, DIM, fs)
     ui.setCursor(vec2(p.x, p.y + h))
   end
-  for _, row in ipairs(rows) do
+  for n, row in ipairs(rows) do
     local p = ui.getCursor()
-    local level = row.level
+    local level = (not ref) and row.level or nil     -- (gap colours belong to the interval to the car above)
     local leader = row.pos == 1
     if leader then
       ui.drawRectFilled(p, vec2(p.x + width, p.y + h), LEADER_BG)
@@ -290,18 +522,10 @@ function drawTower(dt)
       pcall(ui.drawImage, meta.image, vec2(p.x + ix, p.y + 3), vec2(p.x + ix + icon, p.y + 3 + icon))
     end
 
-    local gap = towerGap(row)
-    local nameEnd = p.x + gapRight - gapW - tyreW
-    if tyreW > 0 then
-      drawTyre(tyreMode, row.tyre, nameEnd + 3, p.y + 3, tyreW - 6, h - 6, DWRITE and fs or nil)
-    end
-    if carW > 0 then
-      nameEnd = nameEnd - carW
-      local car = fitText(carLabel(row, carMode) or '', carW - 8, function(t) return textW(t, fs) end)
-      textAt(car, nameEnd + 4, ty, colour, fs)
-    end
+    local gap = gapOf(row)
+    local nameEnd = p.x + colsX
     if row.pit and gap ~= 'PIT' then
-      -- small PIT tag between the name and the interval
+      -- small PIT tag between the name and the columns
       nameEnd = nameEnd - tagW
       textAt('PIT', nameEnd + 4, ty, (level and not leader) and DARK_TEXT or DIM, fs)
     end
@@ -309,33 +533,40 @@ function drawTower(dt)
     textAt(labelOf(row), p.x + nameX, ty, colour, fs)
     ui.popClipRect()
 
-    local flash = settings.towerSectorFlash and sectorFlash(row.trend, row.trendAt, settings.towerFlashS,
-      settings.towerFlashShow == 'gap' and row.trendGap and fmtGap(row.trendGap) or nil) or nil
-    if flash then
-      gap = flash
-      drawFlash(flash, p.x + gapRight - 6, p.y, h, fs, row.trend < 0, function(t) return textW(t, fs) end,
-        function(t, x, c) textAt(t, x, ty, c, fs) end)
-    else
-      textAt(gap, p.x + gapRight - textW(gap, fs) - 6, ty, colour, fs)
-    end
-    if trendW > 0 then
-      local a = trendW - 6
-      drawTrend(row.trend, p.x + gapRight - textW(gap, fs) - 6 - trendW + 2, p.y + (h - a) / 2, a, true)
-    end
-
-    local x = p.x + gapRight
-    for _, c in ipairs(extras) do
-      local text = c.def.text(row, meta)
-      x = x + c.w
-      if c.def.sector then
-        drawSectorCell(row.sectorCells and row.sectorCells[c.def.sector], x - 4, p.y, h, colour,
-          function(t) return textW(t, fs) end, function(t, tx, col) textAt(t, tx, ty, col, fs) end)
-      elseif c.def.fuelLaps then
-        drawFuelLaps(row.fuelLaps, x - 4, p.y, h, colour, function(t) return textW(t, fs) end,
-          function(t, tx, col) textAt(t, tx, ty, col, fs) end)
-      elseif text ~= '' then
-        textAt(text, x - textW(text, fs) - 6, ty, colour, fs)
+    local x = p.x + colsX
+    for _, c in ipairs(columns) do
+      local xr = x + c.w                           -- right edge of the column
+      if c.id == 'car' then
+        textAt(fitText(carLabel(row, carMode) or '', c.w - 8, measure), x + 4, ty, colour, fs)
+      elseif c.id == 'tyre' then
+        drawTyre(tyreMode, row.tyre, x + 3, p.y + 3, c.w - 6, h - 6, DWRITE and fs or nil)
+      elseif c.id == 'interval' then
+        local shown = gap
+        local flash = (not ref) and settings.towerSectorFlash and sectorFlash(row.trend, row.trendAt, settings.towerFlashS,
+          settings.towerFlashShow == 'gap' and row.trendGap and fmtGap(row.trendGap) or nil) or nil
+        if flash then
+          shown = flash
+          drawFlash(flash, xr - 6, p.y, h, fs, row.trend < 0, measure, function(t, tx, col) textAt(t, tx, ty, col, fs) end)
+        else
+          textAt(gap, xr - textW(gap, fs) - 6, ty, colour, fs)
+        end
+        if trendW > 0 and not ref then
+          local a = trendW - 6
+          drawTrend(row.trend, xr - textW(shown, fs) - 6 - trendW + 2, p.y + (h - a) / 2, a, true)
+        end
+      else
+        local d = c.def
+        local text = d.text(row, meta)
+        if d.sector then
+          drawSectorCell(row.sectorCells and row.sectorCells[d.sector], xr - 4, p.y, h, colour, measure,
+            function(t, tx, col) textAt(t, tx, ty, col, fs) end)
+        elseif d.fuelLaps then
+          drawFuelLaps(row.fuelLaps, xr - 4, p.y, h, colour, measure, function(t, tx, col) textAt(t, tx, ty, col, fs) end)
+        elseif text ~= '' then
+          textAt(text, xr - textW(text, fs) - 6, ty, colour, fs)
+        end
       end
+      x = xr
     end
 
     ui.setCursor(p)
@@ -349,6 +580,12 @@ function drawTower(dt)
     end
     if row.index == focused then
       ui.drawRect(p, vec2(p.x + width, p.y + h), (level and not leader) and level.strong or WHITE, 0, nil, 2)
+    end
+    if sepAfter == n then
+      -- the leader on top of the positions: a line, then the cars around the reference car
+      local q = ui.getCursor()
+      ui.drawLine(vec2(q.x, q.y + 1), vec2(q.x + width, q.y + 1), DIM, 1)
+      ui.setCursor(vec2(q.x, q.y + 4))
     end
   end
 

@@ -91,11 +91,13 @@ end
 local S = App.settings
 
 -- tower
-S.towerInitials, S.towerFirstName, S.towerCar = false, true, 'off'
+S.towerInitials, S.towerFirstName = false, true
+App.setTowerColumn('car', false)
 local ok, err = draw(script.windowTower)
 local h, miss = has('Philip S.', 'Philip V.', 'Lars', 'Pieter')
 check('tower, first names', ok and h and not drawn['Philip Stuyck'], (not ok and tostring(err)) or miss)
 S.towerCar = 'short'
+App.setTowerColumn('car', true)
 ok, err = draw(script.windowTower)
 h, miss = has('P 601 RS', 'F2004')
 check('tower, car column short', ok and h and not drawn['Trabant P 601 RS'], (not ok and tostring(err)) or miss)
@@ -107,7 +109,8 @@ S.towerFirstName, S.towerInitials = false, true
 ok, err = draw(script.windowTower)
 h, miss = has('PS', 'PV', 'LM')
 check('tower, initials still work', ok and h, (not ok and tostring(err)) or miss)
-S.towerInitials, S.towerCar = false, 'off'
+S.towerInitials = false
+App.setTowerColumn('car', false)
 ok, err = draw(script.windowTower)
 h, miss = has('Philip Stuyck', 'Lars Mars')
 check('tower, full names, no car', ok and h and not drawn['F2004'] and not drawn['Ferrari F2004'], (not ok and tostring(err)) or miss)
@@ -139,6 +142,7 @@ check('main window by best lap, car column', ok and h, (not ok and tostring(err)
 -- the brand alone
 S.order = 'auto'
 S.towerCar, S.relCar, S.clsCar = 'brand', 'brand', 'brand'
+App.setTowerColumn('car', true)
 ok, err = draw(script.windowTower)
 h, miss = has('Trabant', 'Ferrari')
 check('tower, car column brand', ok and h and not drawn['F2004'], (not ok and tostring(err)) or miss)
@@ -152,7 +156,8 @@ check('main window, car column brand', ok and h, (not ok and tostring(err)) or m
 -- gear: R, N and a number, '-' when the game gives none
 cars[0].gear, cars[1].gear, cars[2].gear, cars[3].gear = -1, 0, 37, nil      -- (37: a text no other cell has)
 for _ = 1, 3 do now = now + 0.1; script.update(0.1) end
-S.towerGear, S.clsGear = true, true
+S.clsGear = true
+App.setTowerColumn('towerGear', true)
 ok, err = draw(script.windowTower)
 h, miss = has('Gear', 'R', 'N', '37', '-')
 check('tower, gear column', ok and h, (not ok and tostring(err)) or miss)
@@ -163,7 +168,8 @@ S.order = 'best'
 ok, err = draw(script.windowMain)
 h, miss = has('Gear', 'R', 'N', '37')
 check('main window by best lap, gear column', ok and h, (not ok and tostring(err)) or miss)
-S.towerGear, S.clsGear = false, false
+S.clsGear = false
+App.setTowerColumn('towerGear', false)
 ok, err = draw(script.windowTower)
 check('tower without gear column', ok and not drawn['Gear'], (not ok and tostring(err)) or nil)
 

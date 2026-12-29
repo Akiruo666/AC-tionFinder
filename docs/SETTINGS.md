@@ -5,7 +5,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.37**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.38**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -67,20 +67,31 @@ Clicking a row follows that car.
 ## Tower (AC-tionFinder Tower)
 
 A minimal classification like on TV: header with lap and race time, then position, livery
-icon, name, tyre and the interval (gap to the car ahead in the classification). The leader's
-row is blue.
+icon and name, then the columns of your choice (by default tyre and interval, the gap to the car
+ahead in the classification). The leader's row is blue.
+
+The tower has two **styles**, each with its own column list:
+- **Tower**: all cars.
+- **Positions**: only the cars around one car in the classification (by position in a race, by
+  best lap in practice and qualifying, see *Order*), like a compact standings view.
 
 | Setting | Choices | What it does |
 |---|---|---|
+| **Style** | **Tower (all cars)** (default) / Positions (the cars around one car) | Which cars the tower shows. Each style keeps its own *Columns* and *Interval* choice. |
+| **Around the followed car / Around my car** | followed car (default) / my car | *Positions* only: the cars around the car the camera follows, or always around your own car (in replays the car that recorded it). |
+| **Cars ahead / Cars behind** | `-` `+` 1–10 (default 3 / 3) | *Positions* only: how many positions above and below that car. Near the top or the bottom of the classification there are more on the other side, so the number of rows stays the same. |
+| **Show the leader** | on (default) / off | *Positions* only: the leader always on top, with a line under it, when he is not among the cars shown. |
+| **Interval: Gap to the car above / Gap to the followed car** | to the car above (default for *Tower*) / to the followed car (default for *Positions*; *Gap to my car* with *Around my car*) | *To the car above*: the gap to the car one place higher (as before). *To the followed car*: every row shows its gap to that car, `+` for cars ahead of it, `-` behind it (`-1 LAP` a lap or more), the car itself empty; by best lap the difference in best lap (`+0.412` = slower), the car itself its best lap. Then no gap colours, trend arrows or sector labels (they belong to the gap to the car above). |
+| **Columns** | per column `▲` `▼` and on/off | All columns right of the name in the order shown (from left to right): *Car*, *Tyre*, *Interval* and the extra columns below. `▲` moves a column one place to the left, `▼` one to the right; the check box shows it. Position, livery icon and name stay on the left. Each style has its own list; on an update the *Tower* list starts from the columns you had. Without *Auto size* only the columns that fit next to a short name are drawn, in this order. |
+| **Car column: Full name / Short name / Brand** | Full name (default) / Short name / Brand | What the *Car* column shows, as in the main window. |
+| **Tyre column: Icon / Letter** | Icon (default) / Letter | What the *Tyre* column shows. |
 | **Full names / First names / Initials** | Full names (default) / First names / Initials | *First names*: the first word of the name, tags like `[TCR]` left out (*Pieter van den Broek* → `Pieter`); equal first names get the first letter of the next word (`Philip S.`, `Philip V.`), and a number when that is still equal. *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
-| **Car** | **Off** (default) / Full name / Short name / Brand | A car column between the name and the tyre, as wide as the longest car with *Auto size*. Full name, short name and brand as in the main window. |
 | **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays (always the lap of the race leader, also ordered by best lap), the session name in practice/qualifying (also in replays: `QUALIFYING`, `PRACTICE`, or `PRACTICE / QUALIFYING` for a renamed file); **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
 | **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the interval. See *Trend arrows*. |
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
 | … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
 | … **for N s** | 1–10 s (default 3) | How long the label stays. |
-| Extra columns: **Gear** (`R`, `N`, `1` ... as in the main window), **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Fuel**, **Laps of fuel left**, **Current lap**, **Sector times**, **Car number** | each on/off (default off) | Columns right of the interval, with a title line as soon as one is on. Without *Auto size* only the columns that fit next to the interval and a short name are drawn. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment); a lap in which the car teleported (e.g. to the pits) or had no data for more than a second does not count. |
-| **Tyre icon / Tyre letter / No tyres** | Tyre icon (default) / letter / none | Like *Tyres* in the main window, for the tower only. |
+| Extra columns: **Gear** (`R`, `N`, `1` ... as in the main window), **Gap to the leader**, **Distance to the car ahead**, **Lap**, **Last lap**, **Best lap**, **Speed**, **Pit stops**, **Laps on these tyres**, **Fuel**, **Laps of fuel left**, **Current lap**, **Sector times**, **Car number** | in *Columns* (default off) | Columns in the *Columns* list, with a title line as soon as one is on. Last/best lap in replays: for online cars calculated from the line crossings in the replay file (up to the current replay moment); a lap in which the car teleported (e.g. to the pits) or had no data for more than a second does not count. |
 | **Sector colours (purple / green / yellow)** | on (default) / off | F1 colours of the sector times; shared with the main window. See *Sector times* under *Colours*. |
 | **Previous lap stays** | `<` `>` 1–10 s (default 3) | After the finish line, the sector times of the lap just finished stay this long before the new lap starts empty; shared with the main window. |
 | **Time gaps** | | see *Shared settings* |
