@@ -256,6 +256,8 @@ print(string.format('relative gaps between updates: %s -> %s: %s', before, after
 -- Pit stops, tyre age and trend arrows on in all three windows
 settings.relTyreAge, settings.relPitStops, settings.relTrend = true, true, true
 settings.towerPitStops, settings.towerTyreAge, settings.towerTrend = true, true, true
+script._app.setTowerColumn('towerPitStops', true)      -- (the tower's column list, 0.38)
+script._app.setTowerColumn('towerTyreAge', true)
 settings.clsPitInfo, settings.clsTrend = true, true
 TRIANGLES = 0
 ui.drawTriangleFilled = function() TRIANGLES = TRIANGLES + 1 end
@@ -370,6 +372,8 @@ print(string.format('lap times from the replay file: %d of %d cars: %s', withTim
 -- Current lap and sector times in a replay (from the replay file): every shown sector is
 -- done before the current replay moment; the windows draw them without errors
 settings.towerCurrentLap, settings.towerSectors, settings.clsSectors = true, true, true
+script._app.setTowerColumn('towerCurrentLap', true)
+script._app.setTowerColumn('towerSectors', true)
 sim.replayCurrentFrame = 5200
 for i = 0, 5 do
   local p = lapData.progress[i]

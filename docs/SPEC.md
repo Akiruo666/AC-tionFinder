@@ -950,3 +950,31 @@ right, no car column when off).
 Tests: `tests/test_names_cars.lua` (the brand in the three windows; gears R, N, 37 and none in the
 tower and the main window, also ordered by best lap; no column when off).
 
+### 11.36 Tower styles and the column list (version 0.38)
+
+- **Style** (`towerStyle`): `tower` (all cars) or `positions` (the cars around one car). One window,
+  not a separate one; each style has its own column list and interval choice.
+- **Column list** (`towerCols`, `posCols`, text `id:1,id:0,...`): `car`, `tyre`, `interval` and the
+  keys of `TOWER_EXTRAS`, in the order drawn from left to right after the name (position, livery
+  icon and name stay on the left). `parseTowerColumns` drops unknown and double ids and adds missing
+  ones (off); `moveTowerColumn` swaps with the neighbour (menu: CSP's `ui.arrowButton`, else a
+  small button); `setTowerColumn`. On the first start of 0.38 `towerCols` is made from the settings
+  of before (`towerCar`, `towerTyres`, the extra column switches; `legacyTowerColumns`); `posCols`
+  starts as `tyre:1,interval:1`. `towerCar` / `towerTyres` remain the shared modes of the car and
+  tyre column (full / short / brand, icon / letter). Without auto size the columns are taken in
+  order while they fit next to a short name.
+- **Positions** (`positionsRows`): the reference car (`posAround`: the followed car, or car 0 =
+  the player's car), `posAhead` above and `posBehind` below it (shifted to keep the number of
+  rows near the top or bottom), and with `posLeader` the leader on top with a line under it. The
+  order is that of the classification shown (`bestLapOrder()`: by best lap or on track).
+- **Interval to the followed car** (`towerGapTo` / `posGapTo` = `followed`, `towerGapTo(row, ref)`):
+  on track `leaderS(ref) − leaderS(row)` (+ ahead, − behind), `±N LAP(S)` from the progress
+  difference, the distance when a time is missing; by best lap `bestMs(row) − bestMs(ref)`; the
+  reference row empty, by best lap its best lap. Gap colours, trend arrows and sector labels only
+  with the gap to the car above.
+Tests: `tests/test_positions.lua` (the list made from the old settings, separate per style, parse;
+the gear column drawn right of the interval and left of it after moving it up; a column off is
+not drawn; the rows around P7, P2, P12, 1 ahead / 2 behind, around my car; gaps + / − / empty,
+`-1 LAP`, by best lap; both styles draw), `tests/test_names_cars.lua` and `tests/smoke_app.lua`
+switch tower columns through the list.
+
