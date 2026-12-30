@@ -170,8 +170,8 @@ local byIndex = {}
 for _, r in ipairs(App.cls.rows) do byIndex[r.index] = r end
 local ref = byIndex[6]
 local g5, g7, g6 = App.towerGapTo(byIndex[5], ref), App.towerGapTo(byIndex[7], ref), App.towerGapTo(ref, ref)
-check('gap to the followed car on track: car ahead +, behind -, itself empty',
-  g5:sub(1, 1) == '+' and g7:sub(1, 1) == '-' and g6 == '', g5 .. ' / ' .. g7)
+check('gap to the followed car on track: car ahead +, behind -, itself its interval',
+  g5:sub(1, 1) == '+' and g7:sub(1, 1) == '-' and g6 == App.towerGap(ref), g5 .. ' / ' .. g7 .. ' / ' .. g6)
 -- one car a lap down on the followed car
 truth[11] = truth[11] - 1
 run(3)
@@ -188,7 +188,8 @@ local gb = App.towerGapTo(bi[1], bi[6])
 local want = string.format('%s%.3f', (cars[1].bestLapTimeMs - cars[6].bestLapTimeMs) < 0 and '-' or '+',
   math.abs(cars[1].bestLapTimeMs - cars[6].bestLapTimeMs) / 1000)
 check('by best lap: the difference in best lap', gb == want, gb .. ' (expected ' .. want .. ')')
-check('by best lap: the followed car shows its best lap', App.towerGapTo(bi[6], bi[6]) == App.fmtLapTime(cars[6].bestLapTimeMs))
+check('by best lap: the followed car shows its interval to the car above', App.towerGapTo(bi[6], bi[6]) == App.towerGap(bi[6])
+  and App.towerGap(bi[6]):sub(1, 1) == '+', App.towerGapTo(bi[6], bi[6]))
 got = positions()
 check('positions by best lap: around the followed car in best-lap order', got:find('1 ', 1, true) == 1 and select(2, got:gsub('%d+', '')) == 8, got)
 S.posGapTo = 'followed'
@@ -197,6 +198,57 @@ S.order = 'auto'
 S.towerStyle, S.towerGapTo = 'tower', 'followed'
 run(2)
 check('tower style with the gap to the followed car draws', drawTower())
+
+-- the Up button in the menu moves a column, and says so
+S.towerStyle = 'tower'
+local before = App.towerColumns('tower')
+local idx
+for i, c in ipairs(before) do if c.id == 'towerLastLap' then idx = i end end
+local realButton = ui.button
+ui.button = function(label) return label == 'Up##uptowertowerLastLap' end
+pcall(script.windowTowerSettings, 0.1)
+ui.button = realButton
+local after = App.towerColumns('tower')
+check('menu: Up moves the column one place up and says so', after[idx - 1].id == 'towerLastLap'
+  and App.towerMoveInfo == 'moved: Last lap up', tostring(App.towerMoveInfo))
+
+-- the button in the header switches the style
+S.towerHeader = true
+local realInv = ui.invisibleButton
+ui.invisibleButton = function(id) return id == '##towerStyleSwitch' end
+drawTower()
+local s1 = S.towerStyle
+local hasLabel1 = drawnX['Positions'] ~= nil
+drawTower()
+ui.invisibleButton = realInv
+check('header button: Tower -> Positions -> Tower', s1 == 'positions' and S.towerStyle == 'tower' and hasLabel1,
+  s1 .. ' then ' .. S.towerStyle)
+
+-- relative: the position of the tower's classification
+S.order = 'best'
+run(2)
+local relOk = true
+for _, r in ipairs(App.cls.rows) do if App.relPosition(r) ~= r.timePos then relOk = false end end
+S.order = 'track'
+run(2)
+for _, r in ipairs(App.cls.rows) do if App.relPosition(r) ~= r.pos then relOk = false end end
+S.order = 'auto'
+check('relative: position by best lap / on track like the tower', relOk)
+
+-- relative: the blue bar flashes when lapping is close
+S.relBlueFlash, S.relBlueFlashS = true, 1.0
+local lapped = { laps = -1, ds = 0.01, seconds = 0.8, row = {} }
+local far = { laps = -1, ds = 0.05, seconds = 2.5, row = {} }
+local me = { me = true, row = {} }
+local lapper = { laps = 1, ds = -0.01, seconds = 0.7, row = {} }
+check('blue flash: a lapped car 0.8 s ahead flashes, 2.5 s not', App.blueFlashOn(lapped, {}) and not App.blueFlashOn(far, {}))
+check('blue flash: own row with a car that laps it 0.7 s behind', App.blueFlashOn(me, { lapper })
+  and not App.blueFlashOn(me, { far }))
+S.relBlueFlash = false
+check('blue flash: off', not App.blueFlashOn(lapped, {}) and not App.blueFlashOn(me, { lapper }))
+S.relBlueFlash = true
+local okRel = pcall(script.windowRelative, 0.1)
+check('relative draws', okRel)
 
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)

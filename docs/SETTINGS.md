@@ -5,7 +5,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.38**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.39**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -81,12 +81,12 @@ The tower has two **styles**, each with its own column list:
 | **Around the followed car / Around my car** | followed car (default) / my car | *Positions* only: the cars around the car the camera follows, or always around your own car (in replays the car that recorded it). |
 | **Cars ahead / Cars behind** | `-` `+` 1–10 (default 3 / 3) | *Positions* only: how many positions above and below that car. Near the top or the bottom of the classification there are more on the other side, so the number of rows stays the same. |
 | **Show the leader** | on (default) / off | *Positions* only: the leader always on top, with a line under it, when he is not among the cars shown. |
-| **Interval: Gap to the car above / Gap to the followed car** | to the car above (default for *Tower*) / to the followed car (default for *Positions*; *Gap to my car* with *Around my car*) | *To the car above*: the gap to the car one place higher (as before). *To the followed car*: every row shows its gap to that car, `+` for cars ahead of it, `-` behind it (`-1 LAP` a lap or more), the car itself empty; by best lap the difference in best lap (`+0.412` = slower), the car itself its best lap. Then no gap colours, trend arrows or sector labels (they belong to the gap to the car above). |
-| **Columns** | per column `▲` `▼` and on/off | All columns right of the name in the order shown (from left to right): *Car*, *Tyre*, *Interval* and the extra columns below. `▲` moves a column one place to the left, `▼` one to the right; the check box shows it. Position, livery icon and name stay on the left. Each style has its own list; on an update the *Tower* list starts from the columns you had. Without *Auto size* only the columns that fit next to a short name are drawn, in this order. |
+| **Interval: Gap to the car above / Gap to the followed car** | to the car above (default for *Tower*) / to the followed car (default for *Positions*; *Gap to my car* with *Around my car*) | *To the car above*: the gap to the car one place higher (as before). *To the followed car*: every row shows its gap to that car, `+` for cars ahead of it, `-` behind it (`-1 LAP` a lap or more), by best lap the difference in best lap (`+0.412` = slower); the car itself shows its own interval to the car above, like every row of the *Tower* style. Then no gap colours, trend arrows or sector labels (they belong to the gap to the car above). |
+| **Columns** | per column **Up** / **Down** and on/off | All columns right of the name in the order shown (from left to right): *Car*, *Tyre*, *Interval* and the extra columns below. **Up** moves a column one place to the left in the tower, **Down** one to the right; the check box shows it. The last move is shown under the list (`moved: Gear up`). Position, livery icon and name stay on the left. Each style has its own list; on an update the *Tower* list starts from the columns you had. Without *Auto size* only the columns that fit next to a short name are drawn, in this order. |
 | **Car column: Full name / Short name / Brand** | Full name (default) / Short name / Brand | What the *Car* column shows, as in the main window. |
 | **Tyre column: Icon / Letter** | Icon (default) / Letter | What the *Tyre* column shows. |
 | **Full names / First names / Initials** | Full names (default) / First names / Initials | *First names*: the first word of the name, tags like `[TCR]` left out (*Pieter van den Broek* → `Pieter`); equal first names get the first letter of the next word (`Philip S.`, `Philip V.`), and a number when that is still equal. *Initials*: first letter of every word, particles included (*Pieter van den Broek* → `PVDB`); one word → first three letters (`GRI`); only the first driver of a shared car; equal initials get a number per car (`PS`, `PS2`). Hovering a row shows the full name. |
-| **Lap and race time** | on (default) / off | Header line: `LAP 7/15` (total live in a race by laps), `LAP 7` in replays (always the lap of the race leader, also ordered by best lap), the session name in practice/qualifying (also in replays: `QUALIFYING`, `PRACTICE`, or `PRACTICE / QUALIFYING` for a renamed file); **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
+| **Lap and race time** | on (default) / off | Header line, with a button to the other style (`Positions` in the *Tower* style, `Tower` in the *Positions* style: one click switches, without the menu): `LAP 7/15` (total live in a race by laps), `LAP 7` in replays (always the lap of the race leader, also ordered by best lap), the session name in practice/qualifying (also in replays: `QUALIFYING`, `PRACTICE`, or `PRACTICE / QUALIFYING` for a renamed file); **REPLAY** (light blue) or **LIVE** (red) next to it; on the right the race time (in replays since the field started moving) or the time left in a timed session. |
 | **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the interval. See *Trend arrows*. |
 | **Show the sector change** | off (default) / on | For a few seconds after a sector line a green or red label replaces the interval. See *Sector label*. |
 | … **the change / the gap at the line** | the change (default) / the gap at the line | What the label shows. See *Sector label*. |
@@ -115,9 +115,10 @@ track is shown below you, with a negative gap. The followed driver is yellow.
 | **Cars ahead** / **Cars behind** | `-` `+` 1–5 each (default 3) | How many cars are shown above and below you. |
 | **Full names / First names / Initials** | Full names (default) / First names / Initials | Like the tower, but initials are cut to at most 3 characters (`PVD`, `PVD2`) to keep the window small. |
 | **Car** | **Off** (default) / Full name / Short name / Brand | A car column between the name and the tyre, as in the tower. |
-| **Race position** | off (default) / on | `P4` in front of the name. |
+| **Race position** | off (default) / on | `P4` in front of the name: the position in the tower's classification (by best lap in practice and qualifying, by position in a race, see *Order*), not the order on the track. |
 | **Livery icon** | on (default) / off | The skin's `livery.png` in front of the name. |
 | **Time** / **Distance** | both on (default) | The time and/or distance between the cars; at least one stays on. `+` for cars ahead, `−` for cars behind. |
+| **Flash the blue bar when lapping is close** | on (default) / off, … **closer than** `-` `+` 0.5–3 s (default 1.0) | The blue bar (see *Lap difference*) flashes, wider, when lapping is that close: on a car a lap or more down just ahead of you (you are about to lap it), and on your own row when a car that will lap you is right behind you (let it pass). The game shows its blue flag earlier; the flashing stands out in the last moment. |
 | **Gap to the followed car / Gap to the next car** | to the followed car (default) / to the next car | *To the followed car*: every row shows its gap to you (like AC's realtime app). *To the next car*: every row shows its gap to its neighbour towards you (like the tower): the cars shown add up to your gap. |
 | **Time gaps** | | see *Shared settings* |
 | **Trend arrows (at sector lines)** | on (default) / off | Arrow next to the time, always from **your** point of view. See *Trend arrows*. |
@@ -150,7 +151,9 @@ row by its gap to the car ahead. Relative: see *Close-car colours*.
 ### Lap difference (relative window)
 Name colour and a bar at the left of the row: **white** on the same lap as you, **blue** a car
 one or more laps behind you, **green** a car one or more laps ahead of you. Your own name turns
-blue when a car shown behind you is a lap ahead of you (you are about to be lapped).
+blue when a car shown behind you is a lap ahead of you (you are about to be lapped). With *Flash
+the blue bar* the blue bar flashes when that car (or the car you are lapping) is closer than the
+chosen seconds.
 
 ### Trend arrows
 Updated only at the sector lines of the track (`sim.lapSplits`; three equal parts when the track
