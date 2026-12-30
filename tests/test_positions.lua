@@ -261,6 +261,22 @@ pcall(script.windowRelative, 0.1)
 check('fading on: the app lets CSP fade; off: keeps the window shown', whileOn == 0 and forced == 1,
   string.format('forceFadingIn calls: %d with the setting on, %d after one frame off', whileOn, forced))
 S.relFade = true
+
+-- relative: rows without a colour get a dark background with the chosen opacity
+local realRgbm, realRect = rgbm, ui.drawRectFilled
+rgbm = function(r, g, b, m) return { r = r, g = g, b = b, m = m } end
+local rowBgs = 0
+ui.drawRectFilled = function(a, b, c) if type(c) == 'table' and c.r == 0 and c.m == 0.5 then rowBgs = rowBgs + 1 end end
+S.relRowBg, S.relCloseColours = 50, 'off'
+pcall(script.windowRelative, 0.1)
+local with = rowBgs
+rowBgs = 0
+S.relRowBg = 0
+pcall(script.windowRelative, 0.1)
+rgbm, ui.drawRectFilled = realRgbm, realRect
+S.relRowBg, S.relCloseColours = 50, 'near'
+check('row background at 50 %: behind every row but the followed car; 0: none', with > 0 and rowBgs == 0,
+  string.format('%d rows with a background, then %d', with, rowBgs))
 local mf = io.open('apps/lua/ACtionFinder/manifest.ini'):read('*a')
 local relSection = mf:match('ID = relative.-\n%[') or mf:match('ID = relative.*$')
 check('manifest: the relative window has the FADING flag', relSection:find('FLAGS = SETTINGS, FADING', 1, true) ~= nil)

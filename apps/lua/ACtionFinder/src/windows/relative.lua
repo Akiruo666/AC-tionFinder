@@ -193,6 +193,14 @@ function relativeMenu()
   autoSizeSetting('relAutoSize')
   ui.separator()
   backgroundSetting('relBgOpacity')
+  ui.text('Row background')
+  ui.setNextItemWidth(150)
+  local rowBg, rowChanged = ui.slider('##relRowBg', settings.relRowBg, 0, 100, settings.relRowBg == 0 and 'Off' or 'Opacity %.0f%%')
+  if rowChanged then setSetting('relRowBg', math.floor(rowBg + 0.5)) end
+  if ui.itemHovered() then
+    ui.setTooltip('A dark background behind every car without a colour, so the names stay readable\n'
+      .. 'when the window background fades or is transparent. 0 = off.')
+  end
 end
 
 function fmtRelTime(seconds, sign)
@@ -290,6 +298,10 @@ function drawRelative(dt)
         ui.drawRectFilled(p, vec2(p.x + width, p.y + h), REL_ME_BG)
       elseif level then
         ui.drawRectFilled(p, vec2(p.x + width, p.y + h), level.light)
+      elseif settings.relRowBg > 0 then
+        -- rows without a colour get their own dark background, so the names stay readable when
+        -- the window background is faded (Hide the title bar when not used) or transparent
+        ui.drawRectFilled(p, vec2(p.x + width, p.y + h), rgbm(0, 0, 0, settings.relRowBg / 100))
       end
       local light = level ~= nil
       local base = light and DARK_TEXT or WHITE
