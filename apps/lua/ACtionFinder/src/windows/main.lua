@@ -509,7 +509,8 @@ function drawCspCheck()
   ui.text('Kind of the API calls the windows need (function or cdata = available):')
   for _, item in ipairs({ { ui, 'ui', 'dwriteDrawText' }, { ui, 'ui', 'measureDWriteText' }, { ui, 'ui', 'pushDWriteFont' },
     { ac, 'ac', 'setWindowBackground' }, { ac, 'ac', 'setWindowSizeConstraints' }, { ac, 'ac', 'setWindowOpen' },
-    { ac, 'ac', 'isWindowOpen' }, { ac, 'ac', 'getCarName' }, { ac, 'ac', 'getCarBrand' } }) do
+    { ac, 'ac', 'isWindowOpen' }, { ac, 'ac', 'getCarName' }, { ac, 'ac', 'getCarBrand' },
+    { ac, 'ac', 'forceFadingIn' }, { ac, 'ac', 'windowFading' } }) do
     local kind = apiKind(item[1], item[3])
     ui.textColored(string.format('  %s.%s: %s', item[2], item[3], kind), hasFunction(item[1], item[3]) and WHITE or WARN)
   end

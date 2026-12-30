@@ -250,5 +250,20 @@ S.relBlueFlash = true
 local okRel = pcall(script.windowRelative, 0.1)
 check('relative draws', okRel)
 
+-- relative: the title bar fades (CSP's FADING flag) unless the setting is off
+local forced = 0
+ac.forceFadingIn = function() forced = forced + 1 end
+S.relFade = true
+pcall(script.windowRelative, 0.1)
+local whileOn = forced
+S.relFade = false
+pcall(script.windowRelative, 0.1)
+check('fading on: the app lets CSP fade; off: keeps the window shown', whileOn == 0 and forced == 1,
+  string.format('forceFadingIn calls: %d with the setting on, %d after one frame off', whileOn, forced))
+S.relFade = true
+local mf = io.open('apps/lua/ACtionFinder/manifest.ini'):read('*a')
+local relSection = mf:match('ID = relative.-\n%[') or mf:match('ID = relative.*$')
+check('manifest: the relative window has the FADING flag', relSection:find('FLAGS = SETTINGS, FADING', 1, true) ~= nil)
+
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)
