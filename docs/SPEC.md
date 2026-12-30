@@ -978,3 +978,25 @@ not drawn; the rows around P7, P2, P12, 1 ahead / 2 behind, around my car; gaps 
 `-1 LAP`, by best lap; both styles draw), `tests/test_names_cars.lua` and `tests/smoke_app.lua`
 switch tower columns through the list.
 
+### 11.37 Style button, own interval, relative positions, flashing blue bar (version 0.39)
+
+From the user's test in a long online practice:
+- **Own interval**: with *gap to the followed car* the reference car's own row shows `towerGap`
+  (its interval to the car above), like every row of the tower style; it was empty (on track) or
+  its best lap (by best lap).
+- **Style button** in the tower header, next to `LIVE` / `REPLAY`: named after the other style
+  (`Positions` / `Tower`), an invisible button over a light box; one click sets `towerStyle`.
+- **Column order buttons**: CSP's `ui.arrowButton` did nothing in the user's game; plain text
+  buttons `Up` / `Down` now, and the last move is shown under the list (`towerMoveInfo`).
+- **Relative positions** (`relPosition`): `timePos` when the classification is by best lap, else
+  `pos`, so the relative window shows the tower's positions (in the practice the order on the
+  track, by laps driven, gave other numbers).
+- **Flashing blue bar** (`relBlueFlash`, `relBlueFlashS` default 1.0 s, `blueFlashOn`): the blue bar
+  of a car a lap or more down just ahead of the followed car (`laps < 0`, `ds >= 0`, gap under the
+  limit), and of the followed car's own row when a car that will lap it (`laps > 0`) is behind it
+  within the limit (not in the pits); drawn three times as wide, on and off at 3 Hz.
+Tests: `tests/test_positions.lua` (own row = its interval, on track and by best lap; the Up button
+moves a column and says so; the header button switches Tower → Positions → Tower; relative
+positions by best lap and on track; blue flash on at 0.8 s and 0.7 s, off at 2.5 s and when off;
+the relative window draws).
+

@@ -32,6 +32,8 @@ settings = {
   posAhead = 3,           -- positions: cars ahead and behind
   posBehind = 3,
   posLeader = true,       -- positions: the leader always on top
+  relBlueFlash = true,    -- relative: the blue bar flashes when the lapping car is close (0.39)
+  relBlueFlashS = 1.0,    -- ... closer than this many seconds
   relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -111,7 +113,8 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'relFlashShow', 'towerFlashShow', 'clsFuel', 'towerFuel', 'towerFuelLaps', 'relFuel', 'relFuelLaps',
   'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
   'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear',
-  'towerStyle', 'towerCols', 'posCols', 'towerGapTo', 'posGapTo', 'posAround', 'posAhead', 'posBehind', 'posLeader' }
+  'towerStyle', 'towerCols', 'posCols', 'towerGapTo', 'posGapTo', 'posAround', 'posAhead', 'posBehind', 'posLeader',
+  'relBlueFlash', 'relBlueFlashS' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

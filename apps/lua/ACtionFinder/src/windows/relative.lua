@@ -78,6 +78,29 @@ function relativeCars()
   return ahead, behind, me
 end
 
+-- The position shown in the relative window: the one of the tower's classification (by best lap
+-- in practice and qualifying, by position in a race; see Order), not the order on the track.
+function relPosition(r)
+  if bestLapOrder() and r.timePos then return r.timePos end
+  return r.pos
+end
+
+-- Whether a blue bar flashes (setting relBlueFlash): the row of a car a lap or more down just
+-- ahead of the followed car, closer than relBlueFlashS seconds; or the followed car's own row
+-- when a car that will lap it is that close behind it.
+BLUE_FLASH_HZ = 3
+function blueFlashOn(e, behind)
+  if not settings.relBlueFlash then return false end
+  local limit = settings.relBlueFlashS
+  if e.me then
+    for _, b in ipairs(behind or {}) do
+      if b.laps > 0 and b.seconds and b.seconds < limit and not b.row.pit then return true end
+    end
+    return false
+  end
+  return e.laps < 0 and e.ds >= 0 and e.seconds ~= nil and e.seconds < limit
+end
+
 function relativeMenu()
   local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
   local function stepper(label, key)
@@ -111,6 +134,27 @@ function relativeMenu()
   if ui.itemHovered() then ui.setTooltip('Every car: time and distance to the followed car (like AC\'s realtime app).') end
   if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
   if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
+  ui.separator()
+  if ui.menuItem('Flash the blue bar when lapping is close', settings.relBlueFlash, keep) then
+    setSetting('relBlueFlash', not settings.relBlueFlash)
+  end
+  if ui.itemHovered() then
+    ui.setTooltip('The blue bar flashes when the followed car is about to lap a car just ahead of it,\n'
+      .. 'or (on its own row) when a car that will lap it is right behind it.')
+  end
+  if settings.relBlueFlash then
+    ui.text('  closer than')
+    ui.sameLine(110)
+    if ui.button('-##relBlueFlashS', vec2(22, 0)) then
+      setSetting('relBlueFlashS', math.max(0.5, math.floor(settings.relBlueFlashS * 2 + 0.5) / 2 - 0.5))
+    end
+    ui.sameLine()
+    ui.text(string.format('%.1f s', settings.relBlueFlashS))
+    ui.sameLine()
+    if ui.button('+##relBlueFlashS', vec2(22, 0)) then
+      setSetting('relBlueFlashS', math.min(3, math.floor(settings.relBlueFlashS * 2 + 0.5) / 2 + 0.5))
+    end
+  end
   ui.separator()
   if ui.menuItem('Click a name to follow that car', settings.relClickFollow, keep) then
     setSetting('relClickFollow', not settings.relClickFollow)
@@ -250,7 +294,17 @@ function drawRelative(dt)
       if r.pit and not e.me then base, lapColours = DIM, nil end
       if lapColours then
         nameColour = light and lapColours.light or lapColours.dark
-        ui.drawRectFilled(p, vec2(p.x + REL_BAR_W, p.y + h), lapColours.bar)
+        -- the blue bar flashes (wider, on and off) when lapping is close: a car a lap down just
+        -- ahead (the followed car is about to lap it), or on the followed car's own row a car
+        -- that will lap it just behind
+        local flash = lapColours == LAP_DOWN and blueFlashOn(e, behind)
+        if flash then
+          if math.floor(clock() * BLUE_FLASH_HZ * 2) % 2 == 0 then
+            ui.drawRectFilled(p, vec2(p.x + REL_BAR_W * 3, p.y + h), lapColours.bar)
+          end
+        else
+          ui.drawRectFilled(p, vec2(p.x + REL_BAR_W, p.y + h), lapColours.bar)
+        end
       elseif r.pit and not e.me then
         nameColour = DIM
       end
@@ -259,7 +313,7 @@ function drawRelative(dt)
       local x = p.x + REL_BAR_W + 4
 
       if settings.relPosition then
-        textAt('P' .. r.pos, x, ty, base, fs)
+        textAt('P' .. relPosition(r), x, ty, base, fs)
         x = x + posW
       end
       local meta = tower.meta[r.index] or {}

@@ -11,6 +11,7 @@ TOWER_HEADER_BG = rgbm(0, 0, 0, 0.45)
 REPLAY_TAG = hex('#64b5f6')         -- light blue
 LIVE_TAG = hex('#ff5252')           -- red
 LEADER_BG = hex('#1e88e5')          -- the leader stands out in bright blue
+TOWER_SWITCH_BG = rgbm(1, 1, 1, 0.16) -- the button in the header to the other style
 
 function fmtLapsUpper(n)
   return n == 1 and '+1 LAP' or string.format('+%d LAPS', n)
@@ -162,7 +163,8 @@ if settings.posCols == nil or settings.posCols == '' then setSetting('posCols', 
 
 -- The interval as the difference with a reference car (the followed car, or the player's car in
 -- the positions style): + for cars ahead of it, - for cars behind; by best lap the difference in
--- best lap (+ slower). The reference car itself: '' on track, its best lap by best lap.
+-- best lap (+ slower). The reference car itself shows its own interval to the car above, like
+-- every row of the tower style (0.39; it was empty, or its best lap).
 local function signed(seconds)
   local text = fmtGap(math.abs(seconds))
   if seconds < 0 then text = '-' .. text:sub(2) end
@@ -170,10 +172,7 @@ local function signed(seconds)
 end
 function towerGapTo(row, ref)
   if row.disconnected then return 'OUT' end
-  if row.index == ref.index then
-    if row.bestMode then return row.bestMs and fmtLapTime(row.bestMs) or '-' end
-    return ''
-  end
+  if row.index == ref.index then return towerGap(row) end
   if row.bestMode then
     if not row.bestMs or not ref.bestMs then return '-' end
     local d = (row.bestMs - ref.bestMs) / 1000
@@ -257,29 +256,32 @@ function towerHeader(rows)
   return left, right
 end
 
--- Up / down arrow button (CSP's arrow button, else a small text button).
+-- Up / down buttons with text (0.38 used CSP's arrow button, which did nothing in the user's
+-- game); the last move is shown under the list, so a click that arrives can be seen.
+towerMoveInfo = nil
 local function arrow(id, up)
-  if hasFunction(ui, 'arrowButton') then
-    -- (ui.Direction.Up = 2, Down = 3 in CSP's SDK)
-    local dir = type(ui.Direction) == 'table' and (up and ui.Direction.Up or ui.Direction.Down) or (up and 2 or 3)
-    local ok, pressed = pcall(ui.arrowButton, id, dir)
-    if ok then return pressed end
-  end
-  return ui.button((up and '^' or 'v') .. id, vec2(20, 0))
+  return ui.button((up and 'Up' or 'Down') .. id, vec2(up and 30 or 44, 0))
 end
 
 -- The column list of a style: arrows to move a column up (left in the tower) or down (right),
 -- a check box to show it.
 function towerColumnsMenu(style)
-  ui.textColored('Columns (arrows: order, from left to right)', DIM)
+  ui.textColored('Columns (Up: further left in the tower, Down: further right)', DIM)
   local list = towerColumns(style)
   for i, c in ipairs(list) do
-    if arrow('##up' .. style .. c.id, true) then moveTowerColumn(i, -1, style) end
+    if arrow('##up' .. style .. c.id, true) then
+      moveTowerColumn(i, -1, style)
+      towerMoveInfo = 'moved: ' .. towerColumnLabel(c.id) .. ' up'
+    end
     ui.sameLine(0, 2)
-    if arrow('##down' .. style .. c.id, false) then moveTowerColumn(i, 1, style) end
+    if arrow('##down' .. style .. c.id, false) then
+      moveTowerColumn(i, 1, style)
+      towerMoveInfo = 'moved: ' .. towerColumnLabel(c.id) .. ' down'
+    end
     ui.sameLine(0, 8)
     if ui.checkbox(towerColumnLabel(c.id) .. '##col' .. style .. c.id, c.on) then setTowerColumn(c.id, not c.on, style) end
   end
+  if towerMoveInfo then ui.textColored(towerMoveInfo, DIM) end
 end
 
 function towerMenu()
@@ -462,7 +464,8 @@ function drawTower(dt)
   if auto then
     width = nameX + nameW + 8 + colsW
     if left or right then
-      width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + textW('REPLAY', fs) + 46)
+      width = math.max(width, textW(left or '', fs) + textW(right or '', fs) + textW('REPLAY', fs) + 46
+        + textW('Positions', fs) + 30)
     end
   end
   local colsX = width - colsW                     -- left edge of the first column
@@ -475,8 +478,26 @@ function drawTower(dt)
     if left then textAt(left, p.x + 6, ty, WHITE, fs) end
     -- replay or live, next to the lap
     local tag = replayActive() and 'REPLAY' or 'LIVE'
-    textAt(tag, p.x + 6 + (left and textW(left, fs) + 14 or 0), ty, replayActive() and REPLAY_TAG or LIVE_TAG, fs)
+    local tagX = p.x + 6 + (left and textW(left, fs) + 14 or 0)
+    textAt(tag, tagX, ty, replayActive() and REPLAY_TAG or LIVE_TAG, fs)
     if right then textAt(right, p.x + width - textW(right, fs) - 6, ty, WHITE, fs) end
+    -- one click to the other style, named after where it goes
+    local target = style == 'positions' and 'tower' or 'positions'
+    local label = target == 'positions' and 'Positions' or 'Tower'
+    local bw = textW(label, fs) + 16
+    local bx = tagX + textW(tag, fs) + 14
+    ui.drawRectFilled(vec2(bx, p.y + 3), vec2(bx + bw, p.y + h - 3), TOWER_SWITCH_BG, 3)
+    textAt(label, bx + 8, ty, WHITE, fs)
+    ui.setCursor(vec2(bx, p.y + 3))
+    if ui.invisibleButton('##towerStyleSwitch', vec2(bw, h - 6)) then
+      setSetting('towerStyle', target)
+      towerSwitchClicked = target
+    end
+    if ui.itemHovered() then
+      ui.drawRect(vec2(bx, p.y + 3), vec2(bx + bw, p.y + h - 3), WHITE, 3)
+      ui.setTooltip(target == 'positions' and 'Show only the cars around the followed car (style Positions).'
+        or 'Show all cars (style Tower).')
+    end
     ui.setCursor(vec2(p.x, p.y + h + 2))
   end
 
