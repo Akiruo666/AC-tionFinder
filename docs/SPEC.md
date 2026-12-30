@@ -1000,3 +1000,13 @@ moves a column and says so; the header button switches Tower → Positions → T
 positions by best lap and on track; blue flash on at 0.8 s and 0.7 s, off at 2.5 s and when off;
 the relative window draws).
 
+### 11.38 Fading title bar of the relative window (version 0.40)
+
+The relative window stays open while driving; its title bar takes room and attention. CSP draws
+the title bar itself, but has the window flag `FADING` (manifest `FLAGS = SETTINGS, FADING`): the
+window fades (title bar and background) while it is not hovered or focused. Setting `relFade`
+(default on); off: `ac.forceFadingIn()` every frame keeps it shown. `ac.forceFadingIn` and
+`ac.windowFading` are listed in the *CSP check* tab. How fast and how far it fades is CSP's.
+Test: `tests/test_positions.lua` (no `forceFadingIn` with the setting on, one call per frame with
+it off; the manifest has the flag).
+

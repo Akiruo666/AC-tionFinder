@@ -135,6 +135,14 @@ function relativeMenu()
   if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
   if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
   ui.separator()
+  if ui.menuItem('Hide the title bar when not used', settings.relFade, keep) then
+    setSetting('relFade', not settings.relFade)
+  end
+  if ui.itemHovered() then
+    ui.setTooltip('CSP fades the title bar and the background of this window while the mouse is not over it.\n'
+      .. 'Needs a CSP version with fading app windows' .. (hasFunction(ac, 'forceFadingIn') and '.' or ' (not found in this one).'))
+  end
+  ui.separator()
   if ui.menuItem('Flash the blue bar when lapping is close', settings.relBlueFlash, keep) then
     setSetting('relBlueFlash', not settings.relBlueFlash)
   end
@@ -195,6 +203,9 @@ end
 
 function drawRelative(dt)
   if field(sim, 'isMakingScreenshot') == true then return end   -- not on the photo
+  -- The window has CSP's FADING flag (manifest.ini): CSP fades its title bar and background when
+  -- it is not hovered or used. With the setting off the app keeps it shown (ac.forceFadingIn).
+  if not settings.relFade and hasFunction(ac, 'forceFadingIn') then pcall(ac.forceFadingIn) end
   applyBackground('relative', 'relBgOpacity')
   local overhead, winSize = windowOverhead('relative')
   local auto = settings.relAutoSize
