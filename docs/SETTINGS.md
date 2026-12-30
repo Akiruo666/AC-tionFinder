@@ -5,7 +5,7 @@ Settings are kept between sessions (CSP `ac.storage`, in
 `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.40**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.41**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
@@ -118,7 +118,7 @@ track is shown below you, with a negative gap. The followed driver is yellow.
 | **Race position** | off (default) / on | `P4` in front of the name: the position in the tower's classification (by best lap in practice and qualifying, by position in a race, see *Order*), not the order on the track. |
 | **Livery icon** | on (default) / off | The skin's `livery.png` in front of the name. |
 | **Time** / **Distance** | both on (default) | The time and/or distance between the cars; at least one stays on. `+` for cars ahead, `−` for cars behind. |
-| **Hide the title bar when not used** | on (default) / off | *On*: CSP fades the title bar and the background of the relative window while the mouse is not over it (CSP's `FADING` window flag), so only the cars stay in view while driving; move the mouse over it to see them again. *Off*: the window stays as it was. Needs a CSP version with fading app windows; with an older one nothing changes. |
+| **Hide the title bar when not used** | on (default) / off | *On*: CSP fades the title bar and the background of the relative window while the mouse is not over it (CSP's `FADING` window flag), so only the cars stay in view while driving; move the mouse over it to see them again. The *Row background* keeps the names readable when it has faded. *Off*: the window stays as it was. Needs a CSP version with fading app windows; with an older one nothing changes. |
 | **Flash the blue bar when lapping is close** | on (default) / off, … **closer than** `-` `+` 0.5–3 s (default 1.0) | The blue bar (see *Lap difference*) flashes, wider, when lapping is that close: on a car a lap or more down just ahead of you (you are about to lap it), and on your own row when a car that will lap you is right behind you (let it pass). The game shows its blue flag earlier; the flashing stands out in the last moment. |
 | **Gap to the followed car / Gap to the next car** | to the followed car (default) / to the next car | *To the followed car*: every row shows its gap to you (like AC's realtime app). *To the next car*: every row shows its gap to its neighbour towards you (like the tower): the cars shown add up to your gap. |
 | **Time gaps** | | see *Shared settings* |
@@ -137,6 +137,7 @@ track is shown below you, with a negative gap. The followed driver is yellow.
 | **Font size** | `<` `>` 8–32 (default 14) | Text size; rows and icons follow. |
 | **Auto size** | on (default) / off | *On*: the window takes the size of what it shows, so it grows and shrinks with *Cars ahead/behind*. *Off*: drag it yourself. |
 | **Background** | slider 0–100 % / **Default** | Opacity of the window background. |
+| **Row background** | slider 0–100 % (default 50 %; 0 = off) | A dark background behind every car without a colour (the followed car and cars with a close-car colour keep theirs), so the names stay readable when the window background fades (*Hide the title bar when not used*) or is transparent. |
 
 The window hides itself while CSP makes a screenshot (photo mode).
 

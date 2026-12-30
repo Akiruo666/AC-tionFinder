@@ -1010,3 +1010,12 @@ window fades (title bar and background) while it is not hovered or focused. Sett
 Test: `tests/test_positions.lua` (no `forceFadingIn` with the setting on, one call per frame with
 it off; the manifest has the flag).
 
+### 11.39 Row background in the relative window (version 0.41)
+
+With the window background faded (or transparent) the names over the track were hard to read.
+Setting `relRowBg` (opacity in %, default 50, 0 = off): rows without their own colour (not the
+followed car, not a close-car colour) get `rgbm(0, 0, 0, relRowBg / 100)` behind them, drawn by the
+app, so it stays when CSP fades the window. Slider under *Background* in the relative menu.
+Test: `tests/test_positions.lua` (at 50 % six rows get the background, the followed car not; at 0
+none).
+
