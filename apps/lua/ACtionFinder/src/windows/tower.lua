@@ -263,107 +263,113 @@ local function arrow(id, up)
   return ui.button((up and 'Up' or 'Down') .. id, vec2(up and 30 or 44, 0))
 end
 
--- The column list of a style: arrows to move a column up (left in the tower) or down (right),
--- a check box to show it.
+-- What each column shows (tooltips of the column list).
+TOWER_COLUMN_TIPS = {
+  car = 'The car: full name, short name or brand (see Car below).',
+  tyre = 'The tyre compound as an icon or a letter (see Tyre below).',
+  interval = 'The gap to the car above, or to the followed car (tab Gaps). By best lap: the difference in best lap.',
+  towerGear = 'The gear each car is in: R, N, 1, 2 ... as the game gives it (- when not known).',
+  towerLeaderGap = 'The gap to the leader (by best lap: the difference to P1).',
+  towerDistance = 'The distance to the car ahead on the track.',
+  towerLap = 'The lap the car is in (L7).',
+  towerLastLap = 'The last lap time. In replays for online cars from the line crossings in the replay file.',
+  towerBestLap = 'The best lap time so far.',
+  towerSpeed = 'The speed now (mph with Feet).',
+  towerPitStops = 'Pit stops: times the car stood still in the pit lane, or returned to the pits and drove out again.',
+  towerTyreAge = 'Laps on these tyres: line crossings since the last pit stop, change of compound or the race start.',
+  towerFuel = 'Fuel in the tank (- when the game gives no real value, e.g. other players online).',
+  towerFuelLaps = 'Laps the fuel lasts: yellow from 5 laps, orange from 3, red from 1.',
+  towerCurrentLap = 'The time in the current lap.',
+  towerSectors = 'Sector times of the current lap, one column per sector of the track (purple / green / yellow).',
+  towerNumber = 'The car number (#77).',
+}
+
+-- The column list of a style: Up / Down to change the order, a check box to show it.
 function towerColumnsMenu(style)
-  ui.textColored('Columns (Up: further left in the tower, Down: further right)', DIM)
+  heading('Columns (Up: further left in the tower, Down: further right)')
   local list = towerColumns(style)
   for i, c in ipairs(list) do
+    local t = TOWER_COLUMN_TIPS[c.id]
     if arrow('##up' .. style .. c.id, true) then
       moveTowerColumn(i, -1, style)
       towerMoveInfo = 'moved: ' .. towerColumnLabel(c.id) .. ' up'
     end
+    tip('Move ' .. towerColumnLabel(c.id) .. ' one place to the left in the tower.')
     ui.sameLine(0, 2)
     if arrow('##down' .. style .. c.id, false) then
       moveTowerColumn(i, 1, style)
       towerMoveInfo = 'moved: ' .. towerColumnLabel(c.id) .. ' down'
     end
+    tip('Move ' .. towerColumnLabel(c.id) .. ' one place to the right in the tower.')
     ui.sameLine(0, 8)
     if ui.checkbox(towerColumnLabel(c.id) .. '##col' .. style .. c.id, c.on) then setTowerColumn(c.id, not c.on, style) end
+    tip(t)
   end
   if towerMoveInfo then ui.textColored(towerMoveInfo, DIM) end
 end
 
+-- Settings of the tower in four tabs (0.42): View, Columns, Gaps, Window.
 function towerMenu()
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  local style = settings.towerStyle
-  ui.textColored('Style', DIM)
-  if ui.menuItem('Tower (all cars)', style ~= 'positions', keep) then setSetting('towerStyle', 'tower') end
-  if ui.menuItem('Positions (the cars around one car)', style == 'positions', keep) then setSetting('towerStyle', 'positions') end
-  if ui.itemHovered() then
-    ui.setTooltip('The cars just ahead of and behind a car in the classification (by position in a race,\n'
-      .. 'by best lap in practice and qualifying). Each style keeps its own columns.')
-  end
-  if style == 'positions' then
-    ui.separator()
-    ui.textColored('Positions', DIM)
-    if ui.menuItem('Around the followed car', settings.posAround ~= 'mine', keep) then setSetting('posAround', 'followed') end
-    if ui.menuItem('Around my car', settings.posAround == 'mine', keep) then setSetting('posAround', 'mine') end
-    local function stepper(label, key)
-      ui.text(label)
-      ui.sameLine(110)
-      if ui.button('-##' .. key, vec2(22, 0)) then setSetting(key, math.max(1, settings[key] - 1)) end
-      ui.sameLine()
-      ui.text(tostring(settings[key]))
-      ui.sameLine()
-      if ui.button('+##' .. key, vec2(22, 0)) then setSetting(key, math.min(10, settings[key] + 1)) end
-    end
-    stepper('Cars ahead', 'posAhead')
-    stepper('Cars behind', 'posBehind')
-    if ui.menuItem('Show the leader', settings.posLeader, keep) then setSetting('posLeader', not settings.posLeader) end
-  end
-  ui.separator()
-  local gapKey = style == 'positions' and 'posGapTo' or 'towerGapTo'
-  ui.textColored('Interval', DIM)
-  if ui.menuItem('Gap to the car above', settings[gapKey] ~= 'followed', keep) then setSetting(gapKey, 'above') end
-  if ui.menuItem(style == 'positions' and settings.posAround == 'mine' and 'Gap to my car' or 'Gap to the followed car',
-      settings[gapKey] == 'followed', keep) then
-    setSetting(gapKey, 'followed')
-  end
-  if ui.itemHovered() then
-    ui.setTooltip('+ for cars ahead of that car, - for cars behind it; by best lap the difference in best lap.')
-  end
-  ui.separator()
-  towerColumnsMenu(style == 'positions' and 'positions' or 'tower')
-  ui.textColored('Car column', DIM)
-  for _, c in ipairs(CAR_CHOICES) do
-    if c[1] ~= 'off' then
-      ui.sameLine()
-      if ui.radioButton(c[2] .. '##towerCarMode', settings.towerCar == c[1]
-          or (c[1] == 'full' and settings.towerCar == 'off')) then
-        setSetting('towerCar', c[1])
+  local style = settings.towerStyle == 'positions' and 'positions' or 'tower'
+  ui.tabBar('##towerSettings', function()
+    ui.tabItem('View', function()
+      choiceRow('Style', 'towerStyle', {
+        { 'tower', 'Tower', 'All cars.' },
+        { 'positions', 'Positions', 'Only the cars around one car in the classification (by position in a race,\n'
+          .. 'by best lap in practice and qualifying). Each style keeps its own columns.' },
+      }, 'Which cars the tower shows. The button in the tower header switches too.')
+      if style == 'positions' then
+        ui.separator()
+        choiceRow('Around', 'posAround', {
+          { 'followed', 'The followed car', 'The car the camera follows.' },
+          { 'mine', 'My car', 'Always your own car (in replays the car that recorded it).' },
+        }, 'The car in the middle of the positions.')
+        stepperRow('Cars ahead', 'posAhead', 1, 10, 1, '%d', 'Positions above that car (more below near the top).')
+        stepperRow('Cars behind', 'posBehind', 1, 10, 1, '%d', 'Positions below that car (more above near the bottom).')
+        checkRow('Show the leader', 'posLeader', 'The leader always on top, with a line under it, when he is not\n'
+          .. 'among the cars shown.')
       end
-    end
-  end
-  ui.textColored('Tyre column', DIM)
-  ui.sameLine()
-  if ui.radioButton('Icon##towerTyreMode', settings.towerTyres ~= 'letter') then setSetting('towerTyres', 'icon') end
-  ui.sameLine()
-  if ui.radioButton('Letter##towerTyreMode', settings.towerTyres == 'letter') then setSetting('towerTyres', 'letter') end
-  ui.separator()
-  ui.textColored('Names', DIM)
-  nameMenu('towerInitials', 'towerFirstName')
-  ui.separator()
-  orderMenu()
-  ui.separator()
-  ui.textColored('Show', DIM)
-  if ui.menuItem('Lap and race time', settings.towerHeader, keep) then setSetting('towerHeader', not settings.towerHeader) end
-  if ui.menuItem('Trend arrows (at sector lines)', settings.towerTrend, keep) then setSetting('towerTrend', not settings.towerTrend) end
-  flashSecondsSetting('towerSectorFlash', 'towerFlashS', 'towerFlashShow')
-  ui.separator()
-  sectorSettings()
-  ui.separator()
-  gapMethodSetting()
+      ui.separator()
+      nameRow('towerInitials', 'towerFirstName')
+      orderRow()
+    end)
+    ui.tabItem('Columns', function()
+      towerColumnsMenu(style)
+      ui.separator()
+      carRow('towerCar', false)
+      choiceRow('Tyre', 'towerTyres', {
+        { 'icon', 'Icon', 'A coloured ring with the letter of the compound.' },
+        { 'letter', 'Letter', 'Only the letter(s) of the compound, in its colour.' },
+      }, 'What the tyre column shows.', function() return settings.towerTyres == 'letter' and 'letter' or 'icon' end)
+    end)
+    ui.tabItem('Gaps', function()
+      local gapKey = style == 'positions' and 'posGapTo' or 'towerGapTo'
+      local toMine = style == 'positions' and settings.posAround == 'mine'
+      choiceRow('Interval', gapKey, {
+        { 'above', 'To the car above', 'The gap to the car one place higher.' },
+        { 'followed', toMine and 'To my car' or 'To the followed car', 'Every row shows its gap to that car: + ahead of it,\n'
+          .. '- behind it; by best lap the difference in best lap. That car shows its own interval.' },
+      }, 'What the interval column shows (per style).', function() return settings[gapKey] == 'followed' and 'followed' or 'above' end)
+      ui.separator()
+      checkRow('Trend arrows (at sector lines)', 'towerTrend', 'Arrow next to the interval, updated at every sector line:\n'
+        .. 'down = the gap got smaller, up = bigger; green = good for this driver, red = bad.')
+      flashRows('towerSectorFlash', 'towerFlashS', 'towerFlashShow')
+      ui.separator()
+      sharedNote('Time gaps and sector colours')
+    end)
+    ui.tabItem('Window', function()
+      checkRow('Lap and race time', 'towerHeader', 'Header line: lap and race time (or the session name), LIVE or\n'
+        .. 'REPLAY, and the button to the other style.')
+      fontSetting('towerFont')
+      checkRow('Auto size', 'towerAutoSize', 'On: the window takes the size of what it shows. Off: drag it to any size.')
+      backgroundSetting('towerBgOpacity')
+    end)
+  end)
 end
 
 -- Settings of the tower, opened by the gear icon in its title bar (or a right click).
 function script.windowTowerSettings(dt)
   towerMenu()
-  ui.separator()
-  fontSetting('towerFont')
-  autoSizeSetting('towerAutoSize')
-  ui.separator()
-  backgroundSetting('towerBgOpacity')
 end
 
 function drawTower(dt)

@@ -36,6 +36,7 @@ settings = {
   relBlueFlashS = 1.0,    -- ... closer than this many seconds
   relFade = true,         -- relative: CSP fades the title bar and background when not used (0.40)
   relRowBg = 50,          -- relative: dark background behind rows without a colour, opacity in % (0.41)
+  relHeader = false,      -- relative: a title line with the column names on top (0.42)
   relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -116,7 +117,7 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
   'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear',
   'towerStyle', 'towerCols', 'posCols', 'towerGapTo', 'posGapTo', 'posAround', 'posAhead', 'posBehind', 'posLeader',
-  'relBlueFlash', 'relBlueFlashS', 'relFade', 'relRowBg' }
+  'relBlueFlash', 'relBlueFlashS', 'relFade', 'relRowBg', 'relHeader' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

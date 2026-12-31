@@ -19,6 +19,7 @@ local MODULES = {
   'src/ui/draw',           -- tyres, trend arrows, sector label, shared menu items
   'src/windows/main',      -- main window
   'src/ui/window',         -- background, text size, auto size
+  'src/ui/controls',       -- building blocks of the settings windows (tabs, one-line choices)
   'src/windows/tower',     -- tower window
   'src/windows/relative',  -- relative window
 }

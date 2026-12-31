@@ -7,7 +7,7 @@ In-game app for Assetto Corsa (Custom Shaders Patch, Lua) for watching replays:
 
 It is the in-game successor of the Windows program [AC Overtake Finder](https://github.com/Akiruo666/OvertakeFinder), without the replay cutting, track map and charts.
 
-Status: **in development** (version 0.41, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
+Status: **in development** (version 0.42, see `apps/lua/ACtionFinder/manifest.ini`). The design and the algorithms are described in [docs/SPEC.md](docs/SPEC.md); every setting of the three windows is explained in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Install
 
@@ -63,6 +63,7 @@ one environment, so the three windows use one calculation of the race and one se
 | `src/app/update.lua` | what runs every frame |
 | `src/ui/draw.lua` | tyres, trend arrows, sector label, shared menu items |
 | `src/ui/window.lua` | background, text size, auto size |
+| `src/ui/controls.lua` | building blocks of the settings windows: tabs, choices on one line, check boxes and counters with tooltips |
 | `src/windows/main.lua`, `tower.lua`, `relative.lua` | the three windows |
 | `src/replayfile.lua`, `names.lua`, `timing.lua`, `sectorcalc.lua` | replay reader, initials, timing gaps, sector times (plain LuaJIT, tested on their own) |
 
@@ -85,6 +86,7 @@ luajit tests/race_start.lua
 luajit tests/test_order.lua
 luajit tests/test_names_cars.lua
 luajit tests/test_positions.lua
+luajit tests/test_settings_ui.lua
 luajit tests/test_start_spread.lua <v16 race replay> <v2 fixture folder>
 ```
 

@@ -118,28 +118,6 @@ function drawFlash(text, right, y, h, size, good, measure, draw)
   draw(text, right - w + 2, good and FLASH_GOOD_TEXT or FLASH_BAD_TEXT)
 end
 
-function flashSecondsSetting(onKey, secondsKey, showKey)
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  if ui.menuItem('Show the sector change', settings[onKey], keep) then setSetting(onKey, not settings[onKey]) end
-  if ui.itemHovered() then
-    ui.setTooltip('After a sector line, a green (good for the driver) or red (bad) label\n'
-      .. 'replaces the gap for a few seconds.')
-  end
-  if settings[onKey] then
-    if ui.menuItem('  the change (e.g. -0.23)', settings[showKey] == 'change', keep) then setSetting(showKey, 'change') end
-    if ui.itemHovered() then ui.setTooltip('How much the gap changed since the previous sector line.') end
-    if ui.menuItem('  the gap at the line (e.g. +1.42)', settings[showKey] == 'gap', keep) then setSetting(showKey, 'gap') end
-    if ui.itemHovered() then ui.setTooltip('The gap measured at the sector line, like F1 at a timing loop.') end
-    ui.text('  for')
-    ui.sameLine(110)
-    if ui.button('<##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.max(1, settings[secondsKey] - 1)) end
-    ui.sameLine()
-    ui.text(settings[secondsKey] .. ' s')
-    ui.sameLine()
-    if ui.button('>##' .. secondsKey, vec2(22, 0)) then setSetting(secondsKey, math.min(10, settings[secondsKey] + 1)) end
-  end
-end
-
 -- Fuel: litres, and laps the fuel lasts. Under 6 laps the laps get a coloured label:
 -- 5 and 4 yellow, 3 and 2 orange, 1 and 0 red (the user's choice).
 FUEL_LABELS = {
@@ -218,49 +196,9 @@ function drawSectorCell(cell, right, y, h, normalColour, measure, draw)
   end
 end
 
--- Menu items shared by the tower and the main window.
-function sectorSettings()
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  if ui.menuItem('Sector colours (purple / green / yellow)', settings.sectorColours, keep) then
-    setSetting('sectorColours', not settings.sectorColours)
-  end
-  if ui.itemHovered() then
-    ui.setTooltip('Purple: fastest of all so far in that sector. Green: the driver\'s own best.\n'
-      .. 'Yellow: slower than his own best. Decided when the sector is done.')
-  end
-  ui.text('  Previous lap stays')
-  ui.sameLine(150)
-  if ui.button('<##sectorHoldS', vec2(22, 0)) then setSetting('sectorHoldS', math.max(1, settings.sectorHoldS - 1)) end
-  ui.sameLine()
-  ui.text(settings.sectorHoldS .. ' s')
-  ui.sameLine()
-  if ui.button('>##sectorHoldS', vec2(22, 0)) then setSetting('sectorHoldS', math.min(10, settings.sectorHoldS + 1)) end
-end
-
 function trendText(delta)
   if not delta then return nil end
   return string.format('Since the previous sector line: %+.2f s', delta)
-end
-
--- Menu items to choose the time gap method (one setting for all windows).
-function gapMethodSetting()
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  ui.textColored('Time gaps', DIM)
-  if ui.menuItem('Timing (how long ago the car ahead was here)', settings.gapMethod == 'timing', keep) then
-    setSetting('gapMethod', 'timing')
-  end
-  if ui.menuItem('Estimate (distance / speed, as before)', settings.gapMethod == 'estimate', keep) then
-    setSetting('gapMethod', 'estimate')
-  end
-end
-
--- Menu items to choose how the tyre is shown.
-function tyreSetting(key)
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  ui.textColored('Tyres', DIM)
-  if ui.menuItem('Tyre icon', settings[key] == 'icon', keep) then setSetting(key, 'icon') end
-  if ui.menuItem('Tyre letter', settings[key] == 'letter', keep) then setSetting(key, 'letter') end
-  if ui.menuItem('No tyres', settings[key] == 'off', keep) then setSetting(key, 'off') end
 end
 
 -- Classification order (shared by the main window and the tower).
@@ -275,25 +213,6 @@ function orderAutoText()
   return string.format('%s (%s%s)', what, sessionLabel(kind):lower(), source and (', from the ' .. source) or '')
 end
 
-function orderTooltip()
-  ui.setTooltip('Order of the main window and the tower.\n'
-    .. 'Automatic: by best lap in practice and qualifying, on track in a race.\n'
-    .. 'Replays: the session type comes from the letter in the file name (R, Q, P), or for a\n'
-    .. 'renamed file from the start (in a race nearly the whole field starts at once).\n'
-    .. 'Best lap: the difference in best lap to the car above instead of the gap on the track.')
-end
-
-function orderMenu()
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  ui.textColored('Order', DIM)
-  for _, c in ipairs(ORDER_CHOICES) do
-    if ui.menuItem(c[2], settings.order == c[1], keep) then setSetting('order', c[1]) end
-    if ui.itemHovered() then orderTooltip() end
-  end
-  local auto = orderAutoText()
-  if auto then ui.textColored('  now: ' .. auto, DIM) end
-end
-
 -- Driver label of a window: initials, first name or full name (settings `initialsKey` and
 -- `firstKey`; `useShort` takes the initials of at most 3 characters, for the relative window).
 function driverLabel(row, initialsKey, firstKey, useShort)
@@ -303,21 +222,6 @@ function driverLabel(row, initialsKey, firstKey, useShort)
   end
   if settings[firstKey] then return meta.first or row.name end
   return row.name
-end
-
--- Menu items for the names: full / first name / initials (two settings, one choice).
-function nameMenu(initialsKey, firstKey)
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  if ui.menuItem('Full names', not settings[initialsKey] and not settings[firstKey], keep) then
-    setSetting(initialsKey, false); setSetting(firstKey, false)
-  end
-  if ui.menuItem('First names', settings[firstKey] and not settings[initialsKey], keep) then
-    setSetting(initialsKey, false); setSetting(firstKey, true)
-  end
-  if ui.itemHovered() then ui.setTooltip('Equal first names get the first letter of the surname (Philip S.).') end
-  if ui.menuItem('Initials', settings[initialsKey], keep) then
-    setSetting(initialsKey, true); setSetting(firstKey, false)
-  end
 end
 
 -- Car of a row for the car column (`mode` 'full', 'short' or 'brand'), or nil.
@@ -344,20 +248,8 @@ function fmtGear(gear)
   return tostring(math.floor(gear))
 end
 
--- Menu items for a car column: off / full name / short name.
+-- Choices of a car column: off / full name / short name / brand.
 CAR_CHOICES = { { 'off', 'Off' }, { 'full', 'Full name' }, { 'short', 'Short name' }, { 'brand', 'Brand' } }
-function carMenu(key)
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  ui.textColored('Car', DIM)
-  for _, c in ipairs(CAR_CHOICES) do
-    if ui.menuItem(c[2] .. '##' .. key, settings[key] == c[1], keep) then setSetting(key, c[1]) end
-    if c[1] == 'short' and ui.itemHovered() then
-      ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
-    elseif c[1] == 'brand' and ui.itemHovered() then
-      ui.setTooltip('Only the brand (Trabant, Ferrari, Alfa Romeo).')
-    end
-  end
-end
 
 -- The text cut to fit `w` pixels (ending in a dot when cut).
 function fitText(text, w, measure)

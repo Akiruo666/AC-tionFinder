@@ -101,106 +101,80 @@ function blueFlashOn(e, behind)
   return e.laps < 0 and e.ds >= 0 and e.seconds ~= nil and e.seconds < limit
 end
 
+-- Settings of the relative window in four tabs (0.42): Cars, Show, Gaps, Window.
 function relativeMenu()
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  local function stepper(label, key)
-    ui.text(label)
-    ui.sameLine(110)
-    if ui.button('-##' .. key, vec2(22, 0)) then setSetting(key, math.max(1, settings[key] - 1)) end
-    ui.sameLine()
-    ui.text(tostring(settings[key]))
-    ui.sameLine()
-    if ui.button('+##' .. key, vec2(22, 0)) then setSetting(key, math.min(5, settings[key] + 1)) end
-  end
-  stepper('Cars ahead', 'relAhead')
-  stepper('Cars behind', 'relBehind')
-  ui.separator()
-  nameMenu('relInitials', 'relFirstName')
-  ui.separator()
-  carMenu('relCar')
-  ui.separator()
-  if ui.menuItem('Race position', settings.relPosition, keep) then setSetting('relPosition', not settings.relPosition) end
-  if ui.menuItem('Livery icon', settings.relIcon, keep) then setSetting('relIcon', not settings.relIcon) end
-  if ui.menuItem('Time', settings.relTime, keep) then
-    setSetting('relTime', not settings.relTime)
-    if not settings.relTime and not settings.relDistance then setSetting('relDistance', true) end
-  end
-  if ui.menuItem('Distance', settings.relDistance, keep) then
-    setSetting('relDistance', not settings.relDistance)
-    if not settings.relTime and not settings.relDistance then setSetting('relTime', true) end
-  end
-  ui.separator()
-  if ui.menuItem('Gap to the followed car', not settings.relGapNext, keep) then setSetting('relGapNext', false) end
-  if ui.itemHovered() then ui.setTooltip('Every car: time and distance to the followed car (like AC\'s realtime app).') end
-  if ui.menuItem('Gap to the next car', settings.relGapNext, keep) then setSetting('relGapNext', true) end
-  if ui.itemHovered() then ui.setTooltip('Every car: time and distance to its neighbour towards the followed car (like the tower).') end
-  ui.separator()
-  if ui.menuItem('Hide the title bar when not used', settings.relFade, keep) then
-    setSetting('relFade', not settings.relFade)
-  end
-  if ui.itemHovered() then
-    ui.setTooltip('CSP fades the title bar and the background of this window while the mouse is not over it.\n'
-      .. 'Needs a CSP version with fading app windows' .. (hasFunction(ac, 'forceFadingIn') and '.' or ' (not found in this one).'))
-  end
-  ui.separator()
-  if ui.menuItem('Flash the blue bar when lapping is close', settings.relBlueFlash, keep) then
-    setSetting('relBlueFlash', not settings.relBlueFlash)
-  end
-  if ui.itemHovered() then
-    ui.setTooltip('The blue bar flashes when the followed car is about to lap a car just ahead of it,\n'
-      .. 'or (on its own row) when a car that will lap it is right behind it.')
-  end
-  if settings.relBlueFlash then
-    ui.text('  closer than')
-    ui.sameLine(110)
-    if ui.button('-##relBlueFlashS', vec2(22, 0)) then
-      setSetting('relBlueFlashS', math.max(0.5, math.floor(settings.relBlueFlashS * 2 + 0.5) / 2 - 0.5))
-    end
-    ui.sameLine()
-    ui.text(string.format('%.1f s', settings.relBlueFlashS))
-    ui.sameLine()
-    if ui.button('+##relBlueFlashS', vec2(22, 0)) then
-      setSetting('relBlueFlashS', math.min(3, math.floor(settings.relBlueFlashS * 2 + 0.5) / 2 + 0.5))
-    end
-  end
-  ui.separator()
-  if ui.menuItem('Click a name to follow that car', settings.relClickFollow, keep) then
-    setSetting('relClickFollow', not settings.relClickFollow)
-  end
-  if ui.itemHovered() then ui.setTooltip('Off: clicking in the window does nothing, so no car gets followed by accident.') end
-  ui.separator()
-  if ui.menuItem('Hide cars in the pits', settings.relHidePit, keep) then setSetting('relHidePit', not settings.relHidePit) end
-  if ui.itemHovered() then ui.setTooltip('Only cars that are driving on the track.') end
-  ui.separator()
-  ui.textColored('Close-car colours', DIM)
-  if ui.menuItem('Only next to the followed car', settings.relCloseColours == 'near', keep) then setSetting('relCloseColours', 'near') end
-  if ui.itemHovered() then ui.setTooltip('Yellow/orange/red only for the car right ahead and right behind, by its gap to the followed car.') end
-  if ui.menuItem('All cars', settings.relCloseColours == 'all', keep) then setSetting('relCloseColours', 'all') end
-  if ui.menuItem('Off', settings.relCloseColours == 'off', keep) then setSetting('relCloseColours', 'off') end
-  ui.separator()
-  gapMethodSetting()
-  if ui.menuItem('Trend arrows (at sector lines)', settings.relTrend, keep) then setSetting('relTrend', not settings.relTrend) end
-  flashSecondsSetting('relSectorFlash', 'relFlashS', 'relFlashShow')
-  ui.separator()
-  tyreSetting('relTyres')
-  if ui.menuItem('Laps on these tyres', settings.relTyreAge, keep) then setSetting('relTyreAge', not settings.relTyreAge) end
-  if ui.menuItem('Pit stops', settings.relPitStops, keep) then setSetting('relPitStops', not settings.relPitStops) end
-  if ui.menuItem('Fuel', settings.relFuel, keep) then setSetting('relFuel', not settings.relFuel) end
-  if ui.menuItem('Laps of fuel left', settings.relFuelLaps, keep) then setSetting('relFuelLaps', not settings.relFuelLaps) end
-  if ui.itemHovered() then ui.setTooltip('Yellow from 5 laps, orange from 3, red from 1 lap.') end
-  ui.separator()
-  fontSetting('relFont')
-  autoSizeSetting('relAutoSize')
-  ui.separator()
-  backgroundSetting('relBgOpacity')
-  ui.text('Row background')
-  ui.setNextItemWidth(150)
-  local rowBg, rowChanged = ui.slider('##relRowBg', settings.relRowBg, 0, 100, settings.relRowBg == 0 and 'Off' or 'Opacity %.0f%%')
-  if rowChanged then setSetting('relRowBg', math.floor(rowBg + 0.5)) end
-  if ui.itemHovered() then
-    ui.setTooltip('A dark background behind every car without a colour, so the names stay readable\n'
-      .. 'when the window background fades or is transparent. 0 = off.')
-  end
+  ui.tabBar('##relSettings', function()
+    ui.tabItem('Cars', function()
+      stepperRow('Cars ahead', 'relAhead', 1, 5, 1, '%d', 'Cars shown ahead of the followed car on the track.')
+      stepperRow('Cars behind', 'relBehind', 1, 5, 1, '%d', 'Cars shown behind the followed car on the track.')
+      checkRow('Hide cars in the pits', 'relHidePit', 'Only cars that are driving on the track (also not counted for\n'
+        .. 'Cars ahead / behind). Off: they are shown grey with (PIT).')
+      checkRow('Click a name to follow that car', 'relClickFollow', 'Off: clicking in the window does nothing, so no car\n'
+        .. 'gets followed by accident while driving.')
+    end)
+    ui.tabItem('Show', function()
+      nameRow('relInitials', 'relFirstName', true)
+      carRow('relCar', true)
+      checkRow('Race position', 'relPosition', 'P4 in front of the name: the position in the tower\'s classification\n'
+        .. '(by best lap in practice and qualifying, by position in a race).')
+      checkRow('Livery icon', 'relIcon', 'The skin\'s livery icon in front of the name.')
+      choiceRow('Tyres', 'relTyres', {
+        { 'icon', 'Icon', 'A coloured ring with the letter of the compound.' },
+        { 'letter', 'Letter', 'Only the letter(s) of the compound, in its colour.' },
+        { 'off', 'Off', 'No tyre column.' },
+      }, 'The tyre compound of each car.')
+      checkRow('Laps on these tyres', 'relTyreAge', 'Line crossings since the last pit stop, change of compound or the race start.')
+      checkRow('Pit stops', 'relPitStops', 'Times the car stood still in the pit lane (2x).')
+      checkRow('Fuel', 'relFuel', 'Litres in the tank (- when the game gives no real value, e.g. other players online).')
+      checkRow('Laps of fuel left', 'relFuelLaps', 'Laps the fuel lasts: yellow from 5 laps, orange from 3, red from 1.')
+    end)
+    ui.tabItem('Gaps', function()
+      if ui.checkbox('Time##relTime', settings.relTime) then
+        setSetting('relTime', not settings.relTime)
+        if not settings.relTime and not settings.relDistance then setSetting('relDistance', true) end
+      end
+      tip('The time between the cars (+ ahead, - behind). At least one of time and distance stays on.')
+      ui.sameLine(0, 20)
+      if ui.checkbox('Distance##relDistance', settings.relDistance) then
+        setSetting('relDistance', not settings.relDistance)
+        if not settings.relTime and not settings.relDistance then setSetting('relTime', true) end
+      end
+      tip('The distance between the cars on the track.')
+      choiceRow('Gap', 'relGapNext', {
+        { false, 'To the followed car', 'Every row: time and distance to the followed car (like AC\'s realtime app).' },
+        { true, 'To the next car', 'Every row: to its neighbour towards the followed car (like the tower); the cars\n'
+          .. 'shown add up to your gap.' },
+      }, 'What the gaps are measured to.', function() return settings.relGapNext == true end)
+      choiceRow('Close-car colours', 'relCloseColours', {
+        { 'near', 'Next to me', 'Yellow / orange / red only for the car right ahead and right behind, by its gap.' },
+        { 'all', 'All cars', 'Every row coloured by its gap.' },
+        { 'off', 'Off', 'No close-car colours.' },
+      }, 'Row colours for cars close to the followed car.')
+      ui.separator()
+      checkRow('Flash the blue bar when lapping is close', 'relBlueFlash', 'The blue bar flashes when the followed car is\n'
+        .. 'about to lap a car just ahead of it, or (on its own row) when a car that will lap it is right behind it.')
+      if settings.relBlueFlash then
+        stepperRow('closer than', 'relBlueFlashS', 0.5, 3, 0.5, '%.1f s', 'How close (in seconds) before the bar flashes.', true)
+      end
+      ui.separator()
+      checkRow('Trend arrows (at sector lines)', 'relTrend', 'Arrow next to the time, always from your point of view:\n'
+        .. 'green = good for you, red = bad.')
+      flashRows('relSectorFlash', 'relFlashS', 'relFlashShow')
+      ui.separator()
+      sharedNote('Time gaps')
+    end)
+    ui.tabItem('Window', function()
+      checkRow('Title line', 'relHeader', 'A line with the column names on top of the window (Pos, Driver, Time ...).')
+      checkRow('Hide the title bar when not used', 'relFade', 'CSP fades the title bar and the background of this\n'
+        .. 'window while the mouse is not over it' .. (hasFunction(ac, 'forceFadingIn') and '.'
+        or ' (not found in this CSP version).'))
+      fontSetting('relFont')
+      checkRow('Auto size', 'relAutoSize', 'On: the window takes the size of what it shows. Off: drag it to any size.')
+      backgroundSetting('relBgOpacity')
+      sliderRow('Row background', 'relRowBg', 'Off', 'A dark background behind every car without a colour, so the names\n'
+        .. 'stay readable when the window background fades or is transparent.')
+    end)
+  end)
 end
 
 function fmtRelTime(seconds, sign)
@@ -278,6 +252,26 @@ function drawRelative(dt)
       local nameW = textW('WWW', fs)
       for _, e in ipairs(list) do nameW = math.max(nameW, textW(labelOf(e.row, e.me), fs)) end
       width = nameX + nameW + 10 + carW + tyreW + trendW + timeW + distW
+    end
+
+    -- title line with the column names (setting relHeader)
+    if settings.relHeader then
+      local p = ui.getCursor()
+      local right = p.x + width - timeW - distW - tyreW - trendW
+      local function at(text, x) textAt(text, x, p.y, DIM, fs) end
+      local function atRight(text, xr) textAt(text, xr - textW(text, fs) - 6, p.y, DIM, fs) end
+      local x = p.x + REL_BAR_W + 4
+      if settings.relPosition then at('Pos', x) end
+      at('Driver', p.x + nameX)
+      if carW > 0 then at('Car', right - carW + 4) end
+      local tx = right + (tyreW - ageW - stopsW - fuelW - fuelLapsW)
+      if ageW > 0 then at('Laps', tx + 2); tx = tx + ageW end
+      if stopsW > 0 then at('Pit', tx + 2); tx = tx + stopsW end
+      if fuelW > 0 then at('Fuel', tx + 2); tx = tx + fuelW end
+      if fuelLapsW > 0 then atRight('Left', tx + fuelLapsW + 2) end
+      if settings.relTime then atRight('Time', p.x + width - distW) end
+      if settings.relDistance then atRight('Dist', p.x + width) end
+      ui.setCursor(vec2(p.x, p.y + lineH + 2))
     end
 
     for _, e in ipairs(list) do

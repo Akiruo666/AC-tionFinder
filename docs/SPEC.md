@@ -1019,3 +1019,29 @@ app, so it stays when CSP fades the window. Slider under *Background* in the rel
 Test: `tests/test_positions.lua` (at 50 % six rows get the background, the followed car not; at 0
 none).
 
+### 11.40 Settings in tabs, tooltips everywhere, shared settings in one place (version 0.42)
+
+The settings windows had become long lists (the user's screenshot: the whole screen high).
+- `src/ui/controls.lua` (new module, after `src/ui/window`): `choiceRow` (a choice on one line with
+  radio buttons, each with a tooltip; `get` / `set` for choices over two settings such as the names),
+  `checkRow`, `stepperRow`, `sliderRow`, `tip`, `heading`, `sharedNote`, and the rows built from them:
+  `nameRow`, `carRow`, `orderRow`, `gapMethodRow`, `flashRows`, `sectorRows`. They replace the menu
+  items (`ui.menuItem`) of before (`nameMenu`, `carMenu`, `orderMenu`, `gapMethodSetting`,
+  `sectorSettings`, `tyreSetting`, `flashSecondsSetting`, `autoSizeSetting`, removed).
+- Tower settings (`towerMenu`): `ui.tabBar` with *View* (style, positions, names, order), *Columns*
+  (the column list with a tooltip per column, `TOWER_COLUMN_TIPS`; car and tyre mode), *Gaps*
+  (interval, trend arrows, sector label) and *Window* (header, font, auto size, background).
+  Relative (`relativeMenu`): *Cars*, *Show*, *Gaps*, *Window*.
+- The settings shared by all windows (order, time gaps, units, sector colours, previous lap stays)
+  are in a new tab **Settings** of the main window (`drawSharedSettings`); the tower keeps *Order*
+  in *View*; the others are no longer in the tower and relative menus (a line says where they are).
+  The main window's classification tab keeps only its own columns and shows the time gap method and
+  the order as a line. Its option tooltips were attached to the wrong check boxes; fixed.
+- Relative: setting **Title line** (`relHeader`, default off): a line with the column names above the
+  rows, at the x of each column (Pos, Driver, Car, Laps, Pit, Fuel, Left, Time, Dist).
+- Font size is a counter with a tooltip (`fontSetting` uses `stepperRow`).
+Test: `tests/test_settings_ui.lua` (the tabs of both settings windows and the main window; every
+control of the three settings screens has a tooltip, found by recording each control and tooltip;
+clicking choices sets the settings: names First, order Best lap, units Feet, relative gap to the next
+car, blue flash + to 1.5 s; the relative title line on and off).
+
