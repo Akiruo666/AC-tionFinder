@@ -34,8 +34,10 @@ function backgroundSetting(key)
   local value, changed = ui.slider('##' .. key, current, 0, 100,
     settings[key] < 0 and 'CSP default' or 'Opacity %.0f%%')
   if changed then setSetting(key, math.floor(value + 0.5)) end
+  if ui.itemHovered() then ui.setTooltip('Opacity of the window background (0 = transparent).') end
   ui.sameLine()
   if ui.button('Default##' .. key) then setSetting(key, -1) end
+  if ui.itemHovered() then ui.setTooltip('CSP\'s normal window background.') end
 end
 
 -------------------------------------------------------------------------------- text size, window size
@@ -92,22 +94,8 @@ function withFont(draw)
 end
 
 function fontSetting(key)
-  ui.text('Font size')
-  ui.sameLine(110)
-  if ui.button('<##' .. key, vec2(22, 0)) then setSetting(key, math.max(8, settings[key] - 1)) end
-  ui.sameLine()
-  ui.text(tostring(settings[key]))
-  ui.sameLine()
-  if ui.button('>##' .. key, vec2(22, 0)) then setSetting(key, math.min(32, settings[key] + 1)) end
+  stepperRow('Font size', key, 8, 32, 1, '%d', 'Text size of the window (8-32); row height, icons and columns follow.')
   if not DWRITE then ui.textColored('This CSP version cannot change the font size.', WARN) end
-end
-
-function autoSizeSetting(key)
-  local keep = ui.SelectableFlags and ui.SelectableFlags.DontClosePopups or nil
-  if ui.menuItem('Auto size', settings[key], keep) then setSetting(key, not settings[key]) end
-  if ui.itemHovered() then
-    ui.setTooltip('On: the window takes the size of what it shows.\nOff: drag the window to the size you want.')
-  end
 end
 
 -- Window size: with auto size the window gets exactly the size of its content

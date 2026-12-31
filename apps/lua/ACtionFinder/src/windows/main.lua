@@ -116,22 +116,12 @@ function rowCells(row)
 end
 
 function drawClassification()
-  ui.textColored('Time gaps:', DIM)
-  ui.sameLine()
-  if ui.radioButton('Timing##gap', settings.gapMethod == 'timing') then setSetting('gapMethod', 'timing') end
-  if ui.itemHovered() then
-    ui.setTooltip('How long ago the car ahead was at the spot where this car is now (like race timing).\n'
-      .. 'In replays from the replay file; live from the last minutes of driving.')
-  end
-  ui.sameLine()
-  if ui.radioButton('Estimate##gap', settings.gapMethod == 'estimate') then setSetting('gapMethod', 'estimate') end
-  if ui.itemHovered() then ui.setTooltip('Distance / speed of the car behind (the method up to version 0.15).') end
-  ui.sameLine(0, 20)
-  if settings.gapMethod == 'timing' then
-    ui.textColored(fileTiming() and '(from the replay file)' or '(live history; estimate until it is long enough)', DIM)
-  else
-    ui.textColored('(estimate)', DIM)
-  end
+  -- status: time gaps and order (chosen in the tab Settings)
+  local gapStatus = settings.gapMethod == 'timing'
+    and (fileTiming() and 'timing (from the replay file)' or 'timing (live history; estimate until it is long enough)')
+    or 'estimate'
+  ui.textColored('Time gaps: ' .. gapStatus .. '.   Order: ' .. (orderAutoText()
+    or (settings.order == 'best' and 'best lap' or 'on track')) .. '.   Change both in the tab Settings.', DIM)
   if replayActive() then
     if lapData.state == 'ready' then
       ui.textColored(lapData.message, DIM)
@@ -148,85 +138,29 @@ function drawClassification()
   if cls.lengthM <= 0 then
     ui.textColored('This track has no AI line length (sim.trackLengthM): gaps cannot be estimated.', WARN)
   end
-  ui.textColored('Order:', DIM)
-  for _, c in ipairs(ORDER_CHOICES) do
-    ui.sameLine()
-    if ui.radioButton(c[2] .. '##order', settings.order == c[1]) then setSetting('order', c[1]) end
-    if ui.itemHovered() then orderTooltip() end
-  end
-  local autoText = orderAutoText()
-  if autoText then
-    ui.sameLine()
-    ui.textColored(autoText, DIM)
-  end
   local byTimes = bestLapOrder()
-  if not byTimes then
-    ui.sameLine(0, 30)
-    if ui.radioButton('Metres', not settings.feet) then setSetting('feet', false) end
-    ui.sameLine()
-    if ui.radioButton('Feet', settings.feet) then setSetting('feet', true) end
-  end
+  -- the columns of this window
+  choiceRow('Tyres', 'clsTyres', {
+    { 'icon', 'Icon', 'A coloured ring with the letter of the compound.' },
+    { 'letter', 'Letter', 'Only the letter(s) of the compound, in its colour.' },
+    { 'off', 'Off', 'No tyre column.' },
+  }, 'The tyre compound of each car.')
   ui.sameLine(0, 30)
-  ui.textColored('Tower:', DIM)
-  ui.sameLine()
-  if ui.radioButton('Names', not settings.towerInitials and not settings.towerFirstName) then
-    setSetting('towerInitials', false); setSetting('towerFirstName', false)
-  end
-  ui.sameLine()
-  if ui.radioButton('First names', settings.towerFirstName and not settings.towerInitials) then
-    setSetting('towerInitials', false); setSetting('towerFirstName', true)
-  end
-  ui.sameLine()
-  if ui.radioButton('Initials', settings.towerInitials) then
-    setSetting('towerInitials', true); setSetting('towerFirstName', false)
-  end
+  carRow('clsCar', true)
+  checkRow('Trend arrows', 'clsTrend', 'Arrow next to the gap to the car ahead, updated at every sector line:\n'
+    .. 'down = the gap got smaller, up = bigger; green = good for this driver, red = bad.')
   ui.sameLine(0, 30)
-  ui.textColored('Tyres:', DIM)
-  ui.sameLine()
-  if ui.radioButton('Icon##clsTyres', settings.clsTyres == 'icon') then setSetting('clsTyres', 'icon') end
-  ui.sameLine()
-  if ui.radioButton('Letter##clsTyres', settings.clsTyres == 'letter') then setSetting('clsTyres', 'letter') end
-  ui.sameLine()
-  if ui.radioButton('Off##clsTyres', settings.clsTyres == 'off') then setSetting('clsTyres', 'off') end
+  checkRow('Pit stops and tyre laps', 'clsPitInfo', 'Stops: times the car stood still in the pit lane.\n'
+    .. 'Tyre laps: line crossings since the last stop, change of compound or the race start\n'
+    .. '(the game does not tell whether tyres were changed, so every stop counts as new tyres).')
   ui.sameLine(0, 30)
-  ui.textColored('Car:', DIM)
-  for _, c in ipairs(CAR_CHOICES) do
-    ui.sameLine()
-    if ui.radioButton(c[2] .. '##clsCar', settings.clsCar == c[1]) then setSetting('clsCar', c[1]) end
-    if c[1] == 'short' and ui.itemHovered() then
-      ui.setTooltip('The car name without the brand, at most 14 characters (Trabant P 601 RS -> P 601 RS).')
-    elseif c[1] == 'brand' and ui.itemHovered() then
-      ui.setTooltip('Only the brand (Trabant, Ferrari, Alfa Romeo).')
-    end
-  end
-  if ui.checkbox('Trend arrows', settings.clsTrend) then setSetting('clsTrend', not settings.clsTrend) end
-  if ui.itemHovered() then
-    ui.setTooltip('Arrow next to the gap to the car ahead, updated at every sector line:\n'
-      .. 'down = the gap got smaller, up = bigger; green = good for this driver, red = bad.')
-  end
+  checkRow('Gear', 'clsGear', 'The gear each car is in (R, N, 1, 2 ...), as the game gives it.')
   ui.sameLine(0, 30)
-  if ui.checkbox('Pit stops and tyre laps', settings.clsPitInfo) then setSetting('clsPitInfo', not settings.clsPitInfo) end
+  checkRow('Fuel', 'clsFuel', 'Fuel in the tank and the laps it lasts (yellow from 5, orange from 3, red from 1 lap).\n'
+    .. 'Other players online and cars in replays may have no real fuel value: then it shows -.')
   ui.sameLine(0, 30)
-  if ui.checkbox('Gear', settings.clsGear) then setSetting('clsGear', not settings.clsGear) end
-  if ui.itemHovered() then ui.setTooltip('The gear each car is in (R, N, 1, 2 ...), as the game gives it.') end
-  ui.sameLine(0, 30)
-  if ui.checkbox('Fuel', settings.clsFuel) then setSetting('clsFuel', not settings.clsFuel) end
-  ui.sameLine(0, 30)
-  if ui.checkbox('Current lap and sectors', settings.clsSectors) then setSetting('clsSectors', not settings.clsSectors) end
-  if ui.itemHovered() then
-    ui.setTooltip('The time in the current lap and its sector times (as many sectors as the track has).\n'
-      .. 'Purple: fastest of all, green: own best, yellow: slower. Settings: right click on this box.')
-  end
-  ui.itemPopup(ui.MouseButton and ui.MouseButton.Right or 1, function() sectorSettings() end)
-  if ui.itemHovered() then
-    ui.setTooltip('Fuel in the tank and the laps it lasts (yellow from 5, orange from 3, red from 1 lap).\n'
-      .. 'Other players online and cars in replays may have no real fuel value: then it shows -.')
-  end
-  if ui.itemHovered() then
-    ui.setTooltip('Stops: times the car stood still in the pit lane.\n'
-      .. 'Tyre laps: laps since the last stop or change of compound (the game does not tell\n'
-      .. 'whether tyres were changed at a stop, so every stop counts as new tyres).')
-  end
+  checkRow('Current lap and sectors', 'clsSectors', 'The time in the current lap and its sector times (as many sectors\n'
+    .. 'as the track has). Purple: fastest of all, green: own best, yellow: slower (tab Settings).')
   ui.textColored('Click a row to follow that car. The tower is a separate window in the app bar.', DIM)
   if byTimes and replayActive() then
     ui.textColored('In replays the game often has no lap times for online cars.', DIM)
@@ -349,6 +283,22 @@ function drawClassification()
     end
     if #rows == 0 then ui.textColored('No cars.', DIM) end
   end)
+end
+
+-- Settings shared by all windows (0.42: one place instead of in every window's menu).
+function drawSharedSettings()
+  heading('Shared by all windows')
+  orderRow()
+  gapMethodRow()
+  choiceRow('Units', 'feet', {
+    { false, 'Metres', 'Distances in metres, speed in km/h.' },
+    { true, 'Feet', 'Distances in feet, the speed column of the tower in mph.' },
+  }, 'Unit of the distances in all windows.', function() return settings.feet == true end)
+  ui.separator()
+  heading('Current lap and sectors (main window and tower)')
+  sectorRows()
+  ui.separator()
+  ui.textColored('The settings of the tower and the relative window: the gear icon in their title bar, or a right click.', DIM)
 end
 
 function drawJumpTest()
@@ -565,6 +515,7 @@ function script.windowMain(dt)
     ui.tabItem('Classification', drawClassification)
     ui.tabItem('Jump test', drawJumpTest)
     ui.tabItem('Replay file', drawReplayFile)
+    ui.tabItem('Settings', drawSharedSettings)
     ui.tabItem('CSP check', drawCspCheck)
   end)
 end
