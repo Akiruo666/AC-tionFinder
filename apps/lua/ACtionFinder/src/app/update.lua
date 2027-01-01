@@ -22,9 +22,11 @@ function script.update(dt)
       readReplay()                     -- laps from the file (SPEC 4)
     else
       lapJob, lapData.state, lapData.progress = nil, 'none', {}
+      resetActions()
     end
   end
   runLapJob()
+  if not lapJob then runActionsJob() end
   checkJump()
   updateTower()
   local now = clock()

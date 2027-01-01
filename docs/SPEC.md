@@ -1045,3 +1045,28 @@ control of the three settings screens has a tooltip, found by recording each con
 clicking choices sets the settings: names First, order Best lap, units Feet, relative gap to the next
 car, blue flash + to 1.5 s; the relative title line on and off).
 
+### 11.41 Overtakes, battles and stunts in the app (version 0.43)
+
+The lists of SPEC sections 7 and 8, and the stunts of AC Overtake Finder (actions.py).
+- `src/actions.lua` (pure Lua, tested outside the game): `findOvertakes` (overtakes.py: the
+  along-track distance with the nearest lap multiple taken off crosses ±3 m; marks lapping, off
+  track from the lowest tyre dirt, contact from a sudden speed loss), `pairGaps` (battles.py: the
+  gap from the positions, the point of car a's path nearest to car b and when a was there; progress
+  only for the search guess; side by side under 4 m along the path), `findBattles` (the start until
+  the field broke up, duels, trains from `groupRuns` as in battles.py), `scoreOvertakes`,
+  `findStunts` (jumps, two wheels, side, roof; after the finish half the score), `findAll`.
+- Data: `ReplayFile.readPositions` now also reads per sample speed (velocity float16), brake, the
+  lowest tyre dirt, the wheels in the air (load under 10 N) and the tilt (from the two tilt angles),
+  checked identical to the Overtake Finder reader on 270 samples. New-format replays: speed from
+  `sample().velocity`, brake, tilt from `sample().up` (no wheel load: no jumps or two wheels).
+- `src/app/actionsjob.lua`: started when the lap job is ready, in slices of 4 ms with a percentage
+  (`actionsData`). `src/windows/actions.lua`: the tab *Actions* (lists, filters, order, a click jumps
+  3 s before the moment and follows the car). Settings `act*` (docs/SETTINGS.md).
+- Checked against Overtake Finder with the same progress (`tests/make_actions_fixture.py`,
+  `tests/test_actions.lua`): the v16 test race 9 of 9 overtakes, the start (14.67–33.75 s, broken up)
+  and 10 of 10 duels and trains within 1 s; the user's Knockhill race (v2, 15 cars, 27.8 min) 245 of
+  245 overtakes, the start and 69 of 69 battles, in 0.2 s of work, so it runs without a button.
+  Stunts on made-up data (the test replays have none). `tests/test_v2_replay.lua`: the tab draws,
+  sorting and filters, a click jumps 3 s before the pass and follows the overtaker.
+- Not built: markers on CSP's own replay bar (the SDK available has no call for it).
+

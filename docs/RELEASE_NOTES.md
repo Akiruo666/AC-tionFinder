@@ -1,3 +1,17 @@
+# AC-tionFinder – release notes
+
+## 0.43
+
+- **Overtakes, battles and stunts** in replays: a new tab *Actions* in the main window lists every
+  overtake (marked: lapping, off track, contact, start), every battle (the start, duels and trains
+  of three or more cars) and every stunt (jumps, two wheels, on its side or roof), with a score,
+  filters and sorting. A click jumps to 3 s before the moment and follows the car. The rules are
+  those of AC Overtake Finder, and the results are the same on the test replays. Found
+  automatically in about a second after the laps are read. Jumps and two wheels need the wheel
+  load, which new-format replays do not have.
+
+---
+
 # AC-tionFinder 0.42 – release notes
 
 AC-tionFinder is an in-game Lua app for Assetto Corsa with Custom Shaders Patch (CSP). It shows a
@@ -139,10 +153,9 @@ relative positions and the row background.
 
 ## Not added yet (planned in `docs/SPEC.md`)
 
-- **Overtakes list** and **battles list** (duels and trains) after analysing a replay, with a click
-  that jumps to that moment and follows the right car.
-- **Best moment / previous / next** buttons for screenshots, and the settings of the battle
-  detection.
+- ~~Overtakes list and battles list~~ (added in 0.43, with the stunts).
+- **Best moment / previous / next** buttons for screenshots, settings of the battle detection, and
+  markers per driver on a timeline.
 - **Contacts** from new-format replays (recorded by CSP, not used yet).
 - **Damage** column (stored in new-format replays when the server has damage on).
 - A fresh start of the classification when one practice session follows another.

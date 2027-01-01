@@ -13,11 +13,13 @@ local MODULES = {
   'src/app/common',        -- colours of close cars, replay state, following a car
   'src/app/race',          -- classification, lap counting, timing gaps, trends, pit stops
   'src/app/replay',        -- jumping in the replay, the replay file, laps and lap times
+  'src/app/actionsjob',    -- overtakes, battles and stunts of the replay (src/actions.lua)
   'src/app/cars',          -- names, initials, livery per car; hiding for screenshots
   'src/app/sectors',       -- current lap and sector times, F1 colours
   'src/app/update',        -- script.update
   'src/ui/draw',           -- tyres, trend arrows, sector label, shared menu items
   'src/windows/main',      -- main window
+  'src/windows/actions',   -- main window: the tab Actions (overtakes, battles, stunts)
   'src/ui/window',         -- background, text size, auto size
   'src/ui/controls',       -- building blocks of the settings windows (tabs, one-line choices)
   'src/windows/tower',     -- tower window
