@@ -37,6 +37,14 @@ settings = {
   relFade = true,         -- relative: CSP fades the title bar and background when not used (0.40)
   relRowBg = 50,          -- relative: dark background behind rows without a colour, opacity in % (0.41)
   relHeader = false,      -- relative: a title line with the column names on top (0.42)
+  -- main window, tab Actions (0.43): which list, order and filters
+  actList = 'overtakes',  -- 'overtakes', 'battles' or 'stunts'
+  actSort = 'time',       -- 'time' or 'score'
+  actMinScore = 0,        -- hide entries with a lower score
+  actFollowed = false,    -- only entries with the followed car
+  actOvLapping = true, actOvOff = true, actOvContact = true, actOvStart = true,   -- overtakes shown
+  actBtStart = true, actBtTrain = true, actBtDuel = true, actBtLapping = true,    -- battles shown
+  actStJump = true, actStTwo = true, actStSide = true, actStRoof = true, actStAfterFinish = true,  -- stunts shown
   relFirstName = false,   -- relative: first names (when not initials)
   -- tower: header and extra columns (right click on the tower)
   towerHeader = true,
@@ -117,7 +125,10 @@ STORED_KEYS = { 'feet', 'towerInitials', 'towerHeader', 'towerLeaderGap', 'tower
   'towerCurrentLap', 'towerSectors', 'clsSectors', 'sectorColours', 'sectorHoldS', 'order',
   'towerFirstName', 'relFirstName', 'towerCar', 'relCar', 'clsCar', 'clsGear', 'towerGear',
   'towerStyle', 'towerCols', 'posCols', 'towerGapTo', 'posGapTo', 'posAround', 'posAhead', 'posBehind', 'posLeader',
-  'relBlueFlash', 'relBlueFlashS', 'relFade', 'relRowBg', 'relHeader' }
+  'relBlueFlash', 'relBlueFlashS', 'relFade', 'relRowBg', 'relHeader',
+  'actList', 'actSort', 'actMinScore', 'actFollowed', 'actOvLapping', 'actOvOff', 'actOvContact', 'actOvStart',
+  'actBtStart', 'actBtTrain', 'actBtDuel', 'actBtLapping', 'actStJump', 'actStTwo', 'actStSide', 'actStRoof',
+  'actStAfterFinish' }
 
 -- Settings kept between sessions (Documents\Assetto Corsa\cfg\extension\state\lua).
 stored = nil

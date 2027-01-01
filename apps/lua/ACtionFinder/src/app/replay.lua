@@ -219,6 +219,7 @@ function startLapJob(info, positions)
     lapData.sampleS = positions.step * info.intervalMs / 1000
     if computeReplaySectors then pcall(computeReplaySectors) end   -- sector times (src/app/sectors.lua)
     lapData.state = 'ready'
+    if startActionsJob then pcall(startActionsJob) end             -- overtakes, battles, stunts (0.43)
     lapData.message = string.format('Laps from the replay file (%d cars).', #cars)
   end)
 end
@@ -447,6 +448,10 @@ function startV2Job(info)
     for i = 0, carCount - 1 do
       local x, y, z = ffi.new('float[?]', count), ffi.new('float[?]', count), ffi.new('float[?]', count)
       local conn = ffi.new('uint8_t[?]', count)       -- 0 not known, 1 connected, 2 not connected
+      -- for the overtakes, battles and stunts (0.43): speed, brake and tilt (no wheel load: CSP's
+      -- sample() has none, so no jumps or two wheels in this format)
+      local speed, brake, tilt = ffi.new('float[?]', count), ffi.new('uint8_t[?]', count), ffi.new('uint8_t[?]', count)
+      local anySpeed, anyBrake, anyTilt = false, false, false
       local any, anyConn = false, false
       for k = 0, count - 1 do
         local ok, s = pcall(file.sample, file, i, k * sampleS)
@@ -459,6 +464,19 @@ function startV2Job(info)
               x[k], y[k], z[k] = px, py, pz
               any = true
             end
+            local vel = v2Field(s, 'velocity')
+            local vx, vy, vz = tonumber(v2Field(vel, 'x')), tonumber(v2Field(vel, 'y')), tonumber(v2Field(vel, 'z'))
+            if vx and vy and vz then
+              speed[k], anySpeed = 3.6 * math.sqrt(vx * vx + vy * vy + vz * vz), true
+            end
+            local br = tonumber(v2Field(s, 'brake'))
+            if br then
+              brake[k], anyBrake = math.max(0, math.min(255, math.floor((br <= 1.001 and br * 255 or br) + 0.5))), true
+            end
+            local uy = tonumber(v2Field(v2Field(s, 'up'), 'y'))
+            if uy then
+              tilt[k], anyTilt = math.floor(math.deg(math.acos(math.max(-1, math.min(1, uy)))) + 0.5), true
+            end
           end
         end
         if k % 200 == 199 then
@@ -466,7 +484,10 @@ function startV2Job(info)
           if clock() > lapData.deadline then coroutine.yield() end
         end
       end
-      if any then positions.cars[i] = { x = x, y = y, z = z } end
+      if any then
+        positions.cars[i] = { x = x, y = y, z = z, speed = anySpeed and speed or nil, brake = anyBrake and brake or nil,
+          tilt = anyTilt and tilt or nil }
+      end
       if any and anyConn then v2Extra.conn[i] = conn end
     end
     local n = 0
@@ -502,6 +523,7 @@ function readReplay()
   rf.info, rf.loading = nil, true
   v2Extra = { ready = false, sampleS = nil, count = 0, conn = {}, connEvents = {}, teleports = {} }
   lapData.state, lapData.percent, lapData.message, lapData.progress, lapData.startFrame = 'reading', 0, nil, {}, nil
+  if resetActions then resetActions() end
   lapData.crossings = {}
   lapData.positions = nil
   lapData.step = 3                     -- every 3rd frame (v16); v2 replays choose their own step

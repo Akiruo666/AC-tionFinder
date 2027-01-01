@@ -5,13 +5,13 @@ Every setting also has a short explanation in the app when the mouse is over it.
 kept between sessions (CSP `ac.storage`, in `Documents\Assetto Corsa\cfg\extension\state\lua`).
 
 **Keep this file up to date:** every change that adds, removes or changes a setting also
-changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.42**.
+changes this file (see `CLAUDE.md`). Version of the app this file describes: **0.43**.
 
 The app has three windows, each opened separately from the app bar on the right:
 
 | Window | Where the settings are |
 |---|---|
-| **AC-tionFinder** (main window) | tab **Settings** (shared by all windows) and above the table in the tab *Classification* (columns of the main window) |
+| **AC-tionFinder** (main window) | tab **Settings** (shared by all windows), above the table in the tab *Classification* (columns of the main window), and above the list in the tab **Actions** (overtakes, battles, stunts) |
 | **AC-tionFinder Tower** | gear icon in the title bar, or a right click on the tower: tabs **View**, **Columns**, **Gaps**, **Window** |
 | **AC-tionFinder Relative** | gear icon in the title bar, or a right click on the window: tabs **Cars**, **Show**, **Gaps**, **Window** |
 
@@ -60,6 +60,39 @@ The main window always shows full names. Other tabs (*Jump test*, *Replay file*,
 have buttons, not settings: they test jumping in the replay, show the replay file with its cars
 and lap times (stored and calculated best lap side by side), and list what this CSP version
 offers. Clicking a row follows that car.
+
+---
+
+## Main window, tab Actions: overtakes, battles and stunts
+
+In a replay, after the laps are read, the app finds every overtake, battle and stunt in the
+replay file (in slices with a percentage, about a second for a long race). The rules are the
+same as in AC Overtake Finder. A click on a row jumps to **3 s before** the moment and follows
+the car (the overtaker, the car behind in a duel, the car of the stunt). Replay times are shown
+as in CSP's replay bar.
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **List** | **Overtakes** (default) / Battles / Stunts | Which list is shown, with the number found. |
+| **Order** | **Time** (default) / Score | In the order they happened, or the best ones first. |
+| **Only the followed car** | off (default) / on | Only entries in which the car the camera follows takes part. |
+| **Show** (overtakes) | **Lapping**, **Off track**, **Contact**, **During the start**: each on (default) / off | Which marked passes are shown. *Lapping*: one car is a lap or more behind. *Off track*: a car had all four wheels off the track around the pass. *Contact*: a sudden speed loss without braking (a hit). *During the start*: before the field broke up. Passes with a mark are shown grey. |
+| **Show** (battles) | **Start**, **Trains**, **Duels**, **Lapping**: each on (default) / off | *Start*: from the start until the field broke up (no group of 4 cars within 2 s left), the leader finished lap 1, or 2 minutes. *Trains*: three or more cars linked by running duels. *Duels*: two cars. *Lapping*: battles with a lapped car. |
+| **Show** (stunts) | **Jumps**, **Two wheels**, **On its side**, **On its roof**, **After the finish**: each on (default) / off | *Jumps*: all four wheels in the air for 0.2 s or more (upright, 20 km/h or more). *Two wheels*: both wheels of one side in the air for 0.5 s or more, leaning 15 degrees or more. *On its side*: leaning 70 degrees or more for 0.5 s. *On its roof*: 135 degrees or more. *After the finish*: stunts on the cool-down lap (half the score). Jumps and two wheels need the wheel load, which replays of the new format (CSP 0.3.2) do not have. |
+| **Min score** | slider 0–100 (0 = all) | Hide entries with a lower score. |
+
+**What is found and how it is scored**
+- **Overtakes**: every time one car gets 3 m in front of another on the track (the nearest lap
+  multiple taken off, so lapping is found too). Score: 4 per second side by side within 5 s of the
+  pass, 1.5 per second close behind (1 s or less) in the 10 s before it, 10 when both brake hard,
+  15 for a counter attack (passed back within 10 s), 15 for a pass for the lead, 8 into the top 3;
+  minus 15 for lapping, 10 per car off the track, 5 for contact.
+- **Battles**: a battle starts at the first moment the gap is 1 s or less, goes on while it stays
+  within 2 s (a pause of at most 20 s over 1 s), and counts with at least 5 s close. Gaps are
+  measured from the positions like race timing. Score per minute (at least 30 s): close time + 2 ×
+  red time (under 0.2 s) + 3 × side by side time, plus 10 per pass.
+- **Stunts**: jump 20 × air time + 0.5 × distance + 5 × height; two wheels 20 × duration + top
+  speed / 10; on its side 40 (roof 60) + 2 per second (at most 30) + 10 when back on its wheels.
 
 ---
 

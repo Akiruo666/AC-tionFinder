@@ -151,13 +151,16 @@ ac = {
         local c = cars[i]
         if not c then return nil end
         local x, y, z = carPos(i, t)
+        local x2, y2, z2 = carPos(i, t + 0.03)
+        local vx, vy, vz = (x2 - x) / 0.03, (y2 - y) / 0.03, (z2 - z) / 0.03
         local on = not (i == DISC_CAR and t >= DISC_S)
         if kind == 'cdata' then
           local s = ffi.new('fake_sample')
           s.position.x, s.position.y, s.position.z, s.connected = x, y, z, on
+          s.velocity.x, s.velocity.y, s.velocity.z = vx, vy, vz
           return s
         end
-        return { position = vec3(x, y, z), connected = on }
+        return { position = vec3(x, y, z), velocity = vec3(vx, vy, vz), connected = on }
       end,
       events = function() return teleports end,
       close = function() end,
@@ -183,6 +186,81 @@ end
 print('sample() returns ' .. kind)
 print(string.format('state %s (%s), %d sample() calls, %.1f s', App.lapData.state, tostring(App.lapData.message),
   sampleCalls, os.clock() - t0))
+
+-- overtakes, battles and stunts (0.43): run until ready, report the work time
+for _ = 1, 20000 do
+  fakeT = fakeT + 0.02
+  script.update(0.02)
+  if App.actionsData.state == 'ready' or App.actionsData.state == 'failed' then break end
+end
+print(string.format('actions: %s, %s', App.actionsData.state, tostring(App.actionsData.message)))
+
+-- the tab Actions: draws every list, filters and sorts, a click jumps and follows the car
+do
+  local function check2(label, ok, info)
+    print(string.format('%-60s %s%s', label, ok and 'OK' or 'WRONG', info and ('  ' .. tostring(info)) or ''))
+    if not ok then ACTION_FAILURES = (ACTION_FAILURES or 0) + 1 end
+  end
+  local drawn, clicked, jumps, focused = {}, nil, {}, nil
+  ui = setmetatable({
+    getCursor = function() return vec2(0, 0) end, setCursor = function() end,
+    availableSpaceX = function() return 900 end, availableSpaceY = function() return 400 end,
+    textLineHeightWithSpacing = function() return 18 end, measureText = function(t) return vec2(#t * 7, 14) end,
+    childWindow = function(id, size, border, fn) fn() end, tabBar = function(id, fn) fn() end,
+    tabItem = function(name, fn) fn() end,
+    textColored = function(t) drawn[#drawn + 1] = t end, text = function(t) drawn[#drawn + 1] = t end,
+    invisibleButton = function(id) return id == clicked end,
+    slider = function(label, v) return v, false end,
+  }, { __index = function() return function() return false end end })
+  local realSet, realFocus = ac.setReplayPosition, ac.focusCar
+  ac.setReplayPosition = function(f) jumps[#jumps + 1] = f; sim.replayCurrentFrame = f end
+  ac.focusCar = function(i) focused = i end
+  local S = App.settings
+  local okAll = true
+  for _, list in ipairs({ 'overtakes', 'battles', 'stunts' }) do
+    S.actList = list
+    drawn = {}
+    local ok, err = pcall(App.drawActions)
+    if not ok then okAll = false; print('  ' .. list .. ': ' .. tostring(err)) end
+  end
+  check2('tab Actions draws the three lists', okAll)
+  S.actList, S.actSort = 'overtakes', 'score'
+  local shown = App.filteredActions('overtakes')
+  local sorted = true
+  for i = 2, #shown do if (shown[i].score or 0) > (shown[i - 1].score or 0) then sorted = false end end
+  check2('overtakes sorted by score', #shown > 0 and sorted, #shown .. ' shown')
+  S.actOvLapping, S.actOvStart = false, false
+  local clean = App.filteredActions('overtakes')
+  local okF = true
+  for _, o in ipairs(clean) do if o.lapping or o.start then okF = false end end
+  check2('filter: without lapping and the start', okF and #clean < #shown, #clean .. ' of ' .. #shown)
+  S.actOvLapping, S.actOvStart = true, true
+  S.actMinScore = 30
+  local high = App.filteredActions('overtakes')
+  local okM = true
+  for _, o in ipairs(high) do if (o.score or 0) < 30 then okM = false end end
+  check2('filter: min score 30', okM and #high < #shown, #high .. ' left')
+  S.actMinScore = 0
+  -- click the first row: jump 3 s before the pass, follow the overtaker
+  S.actSort = 'time'
+  local first = App.filteredActions('overtakes')[1]
+  clicked = '##actovertakes1'
+  pcall(App.drawActions)
+  clicked = nil
+  local want = math.max(0, (first.sample * App.lapData.sampleS - 3) / App.lapData.sampleS * App.lapData.step)
+  check2('click: jumps 3 s before the pass and follows the overtaker', jumps[1] and math.abs(jumps[1] - want) <= 1
+    and focused == first.over, string.format('frame %s (want %.0f), car %s (want %d)', tostring(jumps[1]), want,
+    tostring(focused), first.over))
+  S.actFollowed = true
+  sim.focusedCar = first.passed
+  local mine = App.filteredActions('overtakes')
+  local okC = true
+  for _, o in ipairs(mine) do if o.over ~= first.passed and o.passed ~= first.passed then okC = false end end
+  check2('filter: only the followed car', okC and #mine > 0, #mine .. ' with car ' .. first.passed)
+  S.actFollowed = false
+  ac.setReplayPosition, ac.focusCar = realSet, realFocus
+  ui = setmetatable({}, { __index = function() return function() return false end end })
+end
 
 -- lap times of the app (all laps, line crossings of the fake AI line) against the reader's
 local failures = (App.lapData.state == 'ready') and 0 or 1
@@ -284,5 +362,6 @@ rows, by = rowsAt(300)
 check('... jump back to 300 s: 0 stops', (by[4].stops or 0) == 0)
 rows, by = rowsAt(duration - 1)
 check('... a later one without a lap after it: still 1 stop', by[4].stops == 1, 'stops ' .. tostring(by[4].stops))
+failures = failures + (ACTION_FAILURES or 0)
 print(failures == 0 and 'ALL OK' or (failures .. ' FAILED'))
 os.exit(failures == 0 and 0 or 1)
